@@ -19,9 +19,9 @@ minisign_key=""
 # the three sign each release's SHA256SUMS, CI's, the co-signer's and the recovery key's, each in its
 # own SHA256SUMS.<role>.minisig. Empty while packaging/keys has none, and then only the old release
 # key's signature is checked.
-release_ci_key=
-release_cosign_key=
-release_recovery_key=
+release_ci_key=RWQeCMFvXy2VL+Eq9wyt3SXrRjngBu6w9AiowWT+D0WNYV304xCjxnBt
+release_cosign_key=RWQpLkHAfLVHFfkS6z6w+T7yy+pJFY20KLeuoT6NIkNk2kSeoRO1dq+l
+release_recovery_key=RWThklfwbS3GofpvoeEyzLOdR0PQEBOC0n63wCdQSak++Dt1Mn5J9bwE
 repo_url=${DEVVM_REPO_URL:-https://github.com/devvmhq/devvm}
 
 # Lima, when neither it nor Homebrew is there: its latest release, checked against its SHA256SUMS.
