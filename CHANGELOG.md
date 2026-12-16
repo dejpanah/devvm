@@ -4,7 +4,7 @@ What's changed on `main` since the latest release is in [Unreleased](#unreleased
 
 ## 0.2.1
 
-Released 2026-12-12.
+Released 2026-12-16.
 
 0.2.1 takes the place of 0.2.0, which took the place of 0.1.1. Neither of those was released, so 0.2.1 holds everything their release candidates brought, and this entry lists every change since 0.1.0. Install it with `brew upgrade devvm`, or with `brew trust --formula devvmhq/tap/devvm` and then `brew install devvmhq/tap/devvm`, or with `devvm upgrade` or the install script. If you installed 0.2.0-rc.1 with Homebrew, run `brew upgrade devvm-rc` instead, because Homebrew's formula for prereleases also moves to 0.2.1. These notes cover an upgrade from 0.1.0 and from 0.2.0-rc.1, and a step that only an upgrade from 0.1.0 needs says so.
 
