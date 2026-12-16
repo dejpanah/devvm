@@ -16,6 +16,7 @@ import (
 const (
 	ruleMethods = "max-methods"
 	ruleInit    = "no-init"
+	ruleFuzz    = "fuzz-names"
 	ruleVars    = "package-vars"
 	ruleLayers  = "layers"
 	ruleOwners  = "owners"
@@ -248,7 +249,7 @@ func load(fsys fs.FS) (*module, error) {
 
 // check runs every rule on m, the violations sorted.
 func check(m *module, r rules) []violation {
-	vs := slices.Concat(checkMethods(m, r), checkInit(m), checkVars(m, r), checkLayers(m, r), checkCommands(m, r),
+	vs := slices.Concat(checkMethods(m, r), checkInit(m), checkFuzzNames(m), checkVars(m, r), checkLayers(m, r), checkCommands(m, r),
 		checkExecSites(m, r), checkGuard(m, r), checkEnv(m, r), checkLiterals(m, r), checkNames(m, r), checkSeparators(m, r),
 		checkPaths(m, r), checkCallers(m, r), checkSwitches(m, r), checkEvery(m, r), checkVMNames(m, r), checkHosts(m, r),
 		checkGoroutineSites(m, r), checkSecrets(m, r), checkDroppedErrors(m, r), checkReads(m, r), checkFolderIDs(m, r),
@@ -350,6 +351,37 @@ func checkInit(m *module) []violation {
 			if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == "init" {
 				vs = append(vs, violation{ruleInit, m.pos(fd), "func init: set it up where it's used, or in a constructor"})
 			}
+		}
+	}
+	return vs
+}
+
+// checkFuzzNames: no two packages' fuzz targets, a test file's functions
+// named Fuzz…, share a name, as the Fuzz workflow names each target's
+// artifacts and its line in the issue after it, and two of one name fail
+// its run. One package's platforms' files may each have it, as the
+// workflow reads them as one target. Each one past the first is the
+// violation, naming where the first is.
+func checkFuzzNames(m *module) []violation {
+	type at struct{ dir, pos string }
+	var vs []violation
+	first := map[string]at{} // a target's name, then its package and where
+	for _, f := range m.files {
+		if !f.test {
+			continue
+		}
+		for _, d := range f.ast.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Recv != nil || !strings.HasPrefix(fd.Name.Name, "Fuzz") {
+				continue
+			}
+			if a, ok := first[fd.Name.Name]; ok {
+				if a.dir != f.dir {
+					vs = append(vs, violation{ruleFuzz, m.pos(fd), "fuzz target " + fd.Name.Name + " is also at " + a.pos + ": give one a name of its own"})
+				}
+				continue
+			}
+			first[fd.Name.Name] = at{f.dir, m.pos(fd)}
 		}
 	}
 	return vs

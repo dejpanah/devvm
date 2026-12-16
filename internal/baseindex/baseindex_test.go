@@ -462,11 +462,12 @@ func TestTag(t *testing.T) {
 	}
 }
 
-// FuzzParse: no input panics; an index it takes reads back as the same
-// index, its subject names its own format, serial and expiry, every file
-// is named for its role, its entry's key and architecture, and every
-// root's kernel is there.
-func FuzzParse(f *testing.F) {
+// FuzzParseBaseIndex: no input panics; an index it takes reads back as
+// the same index, its subject names its own format, serial and expiry,
+// every file is named for its role, its entry's key and architecture, and
+// every root's kernel is there. Its name is its own across the packages,
+// as the structure test's fuzz-names rule holds.
+func FuzzParseBaseIndex(f *testing.F) {
 	f.Add(encode(good()))
 	f.Add([]byte(`{"format":1}`))
 	f.Add([]byte(`{"format":2}`))

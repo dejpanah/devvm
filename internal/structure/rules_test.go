@@ -22,7 +22,7 @@ type ruleCase struct {
 
 type want struct{ rule, text string }
 
-// methodCases break and keep max-methods and no-init.
+// methodCases break and keep max-methods, no-init and fuzz-names.
 func methodCases() []ruleCase {
 	return []ruleCase{
 		{
@@ -99,6 +99,36 @@ func methodCases() []ruleCase {
 		{
 			name:  "an init method",
 			files: map[string]string{"a/a.go": "package a\ntype T int\nfunc (T) init() {}\n"},
+		},
+		{
+			name: "fuzz targets of one name in two packages",
+			files: map[string]string{
+				"a/a_test.go": "package a\nimport \"testing\"\nfunc FuzzParse(f *testing.F) {}\n",
+				"b/b_test.go": "package b_test\nimport \"testing\"\nfunc FuzzParse(f *testing.F) {}\n",
+			},
+			want: &want{ruleFuzz, "fuzz target FuzzParse is also at a/a_test.go:3"},
+		},
+		{
+			name: "fuzz targets of their own names",
+			files: map[string]string{
+				"a/a_test.go": "package a\nimport \"testing\"\nfunc FuzzParse(f *testing.F) {}\n",
+				"b/b_test.go": "package b\nimport \"testing\"\nfunc FuzzParseIndex(f *testing.F) {}\n",
+			},
+		},
+		{
+			name: "one package's fuzz target in each platform's file",
+			files: map[string]string{
+				"a/a_linux_test.go":  "//go:build linux\n\npackage a\nimport \"testing\"\nfunc FuzzParse(f *testing.F) {}\n",
+				"a/a_darwin_test.go": "//go:build darwin\n\npackage a\nimport \"testing\"\nfunc FuzzParse(f *testing.F) {}\n",
+			},
+		},
+		{
+			name: "a Fuzz function outside the tests, or a method",
+			files: map[string]string{
+				"a/a_test.go": "package a\nimport \"testing\"\nfunc FuzzParse(f *testing.F) {}\n",
+				"b/b.go":      "package b\nfunc FuzzParse() {}\n",
+				"c/c_test.go": "package c\ntype T int\nfunc (T) FuzzParse() {}\n",
+			},
 		},
 	}
 }
