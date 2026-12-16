@@ -51,7 +51,7 @@ gh api orgs/devvmhq/installations/<installation ID>/repositories --jq '.reposito
 
 ## 3. The co-signer's machine
 
-Set it up as [Setting it up](cosigner.md#setting-it-up) says, with the release key from step 1 and the app's key from step 2, then step 7 below for its notify command. Its `init` records what GitHub has published, so run `devvm-cosign@init` once the setup on this page is done and before the first release goes through it.
+Set it up as [Setting it up](cosigner.md#setting-it-up) says, with the release key from step 1 and the app's key from step 2, then [step 8](#8-where-the-co-signer-tells-you) below for its notify command. Its `init` records what GitHub has published, so run `devvm-cosign@init` once the setup on this page is done and before the first release goes through it.
 
 ## 4. The release environment
 
