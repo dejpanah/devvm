@@ -22,7 +22,7 @@ import (
 // alpine:3.21, converted each run anyway.
 const fromNodeDigest = "sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624"
 
-const fromAlpineDigest = "sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc"
+const fromAlpineDigest = "sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
 
 const fromUbuntuDigest = "sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd"
 
