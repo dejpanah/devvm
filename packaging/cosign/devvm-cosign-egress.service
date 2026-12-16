@@ -1,0 +1,20 @@
+# devvm's co-signer's egress firewall: loads egress.nft, the table that holds the co-signer's user's
+# traffic, at boot before the network comes up, beside firewalld, which changes only its own table.
+# Apply an edit with systemctl reload devvm-cosign-egress, which loads the file in one transaction.
+# docs/content/docs/contributing/cosigner.md sets it up.
+[Unit]
+Description=devvm's co-signer's egress firewall
+Documentation=https://devvm.dev/docs/contributing/cosigner/
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /usr/local/share/devvm-cosign/egress.nft
+ExecReload=/usr/sbin/nft -f /usr/local/share/devvm-cosign/egress.nft
+# No ExecStop: stopping the unit leaves the table loaded, so neither a stop nor a restart opens the
+# firewall under a running build. To remove it, nft delete table inet devvm_cosign_egress.
+
+[Install]
+WantedBy=multi-user.target

@@ -1,13 +1,18 @@
 # The co-signer's slice, which devvm-cosign@.service's runs, their base builds' QEMU included, and
 # devvm-cosign-podman.service's containers share, so their memory has one limit: together they get
-# at most 90% of the machine's, and no swap, as memory.max alone would let them swap the machine
-# into thrashing. Past it, the kernel stops a process of the slice's, never one of the rest of the
-# machine's, and one of the podman service's first (its OOMScoreAdjust=). A dash in a slice's
-# name is a level, so systemd puts it below devvm.slice.
+# at most 94% of the machine's, and no swap, as memory.max alone would let them swap the machine
+# into thrashing. The machine is the co-signer's alone, so the rest of it needs only a floor for
+# the system, sshd and the journal: 94% leaves 1.8 GiB of 30 GiB, and 1 GiB of 16. On a machine
+# that also runs something else, lower it with a drop-in, which install.sh keeps:
+# systemctl edit devvm-cosign.slice, then [Slice] and MemoryMax= of your own.
+# Past it, the kernel stops a process of the slice's, not one of the rest of the machine's, and
+# one of the podman service's first (its OOMScoreAdjust=). The whole machine can still run out
+# when the rest of it needs more than its share, and the kernel then picks the podman service's
+# processes first too. A dash in a slice's name is a level, so systemd puts it below devvm.slice.
 [Unit]
 Description=devvm's co-signer
 Documentation=https://devvm.dev/docs/contributing/cosigner/
 
 [Slice]
-MemoryMax=90%
+MemoryMax=94%
 MemorySwapMax=0

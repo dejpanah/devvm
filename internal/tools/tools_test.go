@@ -77,7 +77,7 @@ func write(t *testing.T, path string, data []byte) {
 	}
 }
 
-func fixture(t *testing.T) []byte { return read(t, repo(t, "testdata", "mise.lock")) }
+func fixture(t *testing.T) []byte { return []byte(stubtest.RepoFile(t, "testdata/mise.lock")) }
 
 // parsed is a lock file's Lock.
 func parsed(t *testing.T, data []byte) Lock {
@@ -152,7 +152,7 @@ func newEnv(t *testing.T) env {
 	t.Setenv("MISE_STUB_FAIL", "")
 	root := filepath.Join(dir, "root")
 	for _, f := range []string{"prelude.sh", "shared-tools/mise.toml", "shared-tools/build.sh", "layers/base.sh"} {
-		write(t, filepath.Join(root, f), read(t, repo(t, "assets", f)))
+		write(t, filepath.Join(root, f), []byte(stubtest.RepoFile(t, "assets/"+f)))
 	}
 	d := paths.Dirs{Data: filepath.Join(dir, "data"), Config: filepath.Join(dir, "config"), Lima: filepath.Join(dir, "lima")}
 	var said, detached []string
@@ -2109,7 +2109,7 @@ func TestMounts(t *testing.T) {
 // shared-tools/mise.toml's tools are the shared tools' members
 // (image.SharedTools), each once, and the fixture lock has each.
 func TestConfigTools(t *testing.T) {
-	got, _ := configTools(read(t, repo(t, "assets", "shared-tools", "mise.toml")))
+	got, _ := configTools([]byte(stubtest.RepoFile(t, "assets/shared-tools/mise.toml")))
 	var want []string
 	for _, d := range image.SharedTools {
 		want = append(want, d.Members...)

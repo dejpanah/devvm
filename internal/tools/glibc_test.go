@@ -17,6 +17,7 @@ import (
 	"github.com/devvmhq/devvm/internal/image"
 	"github.com/devvmhq/devvm/internal/msg"
 	"github.com/devvmhq/devvm/internal/state"
+	"github.com/devvmhq/devvm/internal/stubtest"
 )
 
 // A gnu tool image's record has the newest glibc version its build says
@@ -160,11 +161,11 @@ func TestHasBuilds(t *testing.T) {
 // glibcNeedsFunc is build.sh's glibc_needs, to run alone.
 func glibcNeedsFunc(t *testing.T) string {
 	t.Helper()
-	m := regexp.MustCompile(`(?ms)^glibc_needs\(\) \{\n.*?^\}\n`).Find(read(t, repo(t, "assets", "shared-tools", "build.sh")))
-	if m == nil {
+	m := regexp.MustCompile(`(?ms)^glibc_needs\(\) \{\n.*?^\}\n`).FindString(stubtest.RepoFile(t, "assets/shared-tools/build.sh"))
+	if m == "" {
 		t.Fatal("build.sh has no glibc_needs")
 	}
-	return string(m)
+	return m
 }
 
 // newestNeed is the newest GLIBC_ version an ELF file's version needs

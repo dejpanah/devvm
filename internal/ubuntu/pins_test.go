@@ -1,22 +1,13 @@
 package ubuntu
 
 import (
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
-)
 
-// repoFile is one of the repo's files, from this package's folder.
-func repoFile(t *testing.T, name string) string {
-	t.Helper()
-	data, err := os.ReadFile("../../" + name) //nolint:gosec // the repo's own files
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
+	"github.com/devvmhq/devvm/internal/stubtest"
+)
 
 // TestE2EUbuntuPins checks e2e's Ubuntu pin against devvm's release and
 // scripts/bump.sh: tests/e2e pins base to a dated release of Series
@@ -26,7 +17,7 @@ func repoFile(t *testing.T, name string) string {
 // either names is Series (Version).
 func TestE2EUbuntuPins(t *testing.T) {
 	const sandbox = "tests/e2e/sandbox_test.go"
-	e2e, bump := repoFile(t, sandbox), repoFile(t, "scripts/bump.sh")
+	e2e, bump := stubtest.RepoFile(t, sandbox), stubtest.RepoFile(t, "scripts/bump.sh")
 	pin := regexp.MustCompile(`(?m)^const e2eUbuntuRelease = "(.*)"$`).FindAllStringSubmatch(e2e, -1)
 	if len(pin) != 1 || !releaseName.MatchString(pin[0][1]) {
 		t.Errorf("%s's e2eUbuntuRelease: %q, want one release-YYYYMMDD", sandbox, pin)
@@ -48,7 +39,7 @@ func TestE2EUbuntuPins(t *testing.T) {
 	}
 	for _, f := range e2eFiles {
 		name := strings.TrimPrefix(f, "../../")
-		files[name] = repoFile(t, name)
+		files[name] = stubtest.RepoFile(t, name)
 	}
 	for file, data := range files {
 		for _, m := range regexp.MustCompile(`cloud-images\.ubuntu\.com/releases/([a-z]+)|/linux/ubuntu/dists/([a-z]+)/`).FindAllStringSubmatch(data, -1) {

@@ -25,7 +25,7 @@ LoadCredential=app.pem:/etc/devvm-cosign/app.pem
 # this service's NoNewPrivileges stops podman mapping a user namespace itself (newuidmap).
 Environment=CONTAINER_HOST=unix:///run/devvm-cosign/podman.sock
 # Its memory, a base build's QEMU included, and the podman service's containers' share one limit,
-# devvm-cosign.slice's, so together they can't push the machine into the out-of-memory killer.
+# devvm-cosign.slice's, so past it the kernel stops one of their processes, not the machine's.
 Slice=devvm-cosign.slice
 # A release builds in well under an hour; release.sh stops its own containers after two.
 TimeoutStartSec=3h

@@ -171,7 +171,9 @@ func failed(ctx context.Context, path string, log io.Writer) error {
 	if len(c.Notify) == 0 {
 		return nil
 	}
-	text := "A devvm-cosign run failed or holds something for you: journalctl -u 'devvm-cosign@*' says why.\n"
+	// The podman service's and the firewall's units too: a run they fail
+	// says only that a dependency failed.
+	text := "A devvm-cosign run failed or holds something for you: journalctl -u 'devvm-cosign*' says why.\n"
 	for _, cmd := range []string{"run", "releases"} {
 		if last, err := readFile(filepath.Join(c.StateDir, lastFailure(cmd)), maxNotify/2, 0); err == nil {
 			text += "The last failure devvm-cosign " + cmd + " recorded, at " + string(last)

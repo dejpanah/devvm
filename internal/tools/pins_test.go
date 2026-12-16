@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/devvmhq/devvm/internal/image"
+	"github.com/devvmhq/devvm/internal/stubtest"
 )
 
 // TestMisePins checks the host's mise pins, one per host devvm runs on,
@@ -25,7 +26,7 @@ func TestMisePins(t *testing.T) {
 			t.Errorf("%s's checksum = %q", p, miseSHA256[p])
 		}
 	}
-	base := string(read(t, repo(t, "assets", "layers", "base.sh")))
+	base := stubtest.RepoFile(t, "assets/layers/base.sh")
 	v, err := image.MiseVersion(os.DirFS(repo(t, "assets")))
 	if err != nil {
 		t.Fatal(err)
@@ -90,8 +91,8 @@ func TestWorkflowMisePins(t *testing.T) {
 // another), and it locks each of mise.toml's tools with a download for
 // every platform but rust's (scripts/bump.sh e2e-tools makes it).
 func TestE2ELockPins(t *testing.T) {
-	config := read(t, repo(t, "assets", "shared-tools", "mise.toml"))
-	data := read(t, repo(t, "tests", "e2e-mise.lock"))
+	config := []byte(stubtest.RepoFile(t, "assets/shared-tools/mise.toml"))
+	data := []byte(stubtest.RepoFile(t, "tests/e2e-mise.lock"))
 	first, _, _ := strings.Cut(string(data), "\n")
 	sum := sha256.Sum256(config)
 	if want := "# devvm e2e: shared-tools/mise.toml sha256:" + hex.EncodeToString(sum[:]); first != want {
@@ -116,12 +117,12 @@ func TestE2ELockPins(t *testing.T) {
 // registry picks a tool's backend otherwise, and a mise release can move
 // its pick (opencode 2's to npm, which has no download per platform).
 func TestToolBackendsNamed(t *testing.T) {
-	config := read(t, repo(t, "assets", "shared-tools", "mise.toml"))
+	config := []byte(stubtest.RepoFile(t, "assets/shared-tools/mise.toml"))
 	aliases, err := configAliases(config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	lock := parsed(t, read(t, repo(t, "tests", "e2e-mise.lock")))
+	lock := parsed(t, []byte(stubtest.RepoFile(t, "tests/e2e-mise.lock")))
 	names, _ := configTools(config)
 	for _, tool := range names {
 		got, named := aliases[tool]
@@ -146,7 +147,7 @@ func TestAliases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, _ := configAliases(read(t, repo(t, "assets", "shared-tools", "mise.toml")))
+	want, _ := configAliases([]byte(stubtest.RepoFile(t, "assets/shared-tools/mise.toml")))
 	back, err := configAliases(got)
 	if err != nil || !maps.Equal(back, want) || len(want) == 0 {
 		t.Errorf("Aliases = %q (%v), want %q", got, err, want)

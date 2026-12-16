@@ -1,0 +1,64 @@
+# devvm's co-signer's egress firewall, for the co-signer's user's traffic alone: its own, its podman
+# containers' (through pasta) and its build VMs' (through passt). install.sh installs it as
+# /usr/local/share/devvm-cosign/egress.nft, root's, mode 0644, and devvm-cosign-egress.service
+# loads it, at boot and on reload. docs/content/docs/contributing/cosigner.md explains each rule.
+
+# The machine's own addresses, its network's resolvers and its public address, as two defines,
+# resolvers and wan, which install.sh never writes, so it can replace this file and keep them. It's
+# read first, so the table's delete below undoes anything else it does to the table, and a missing
+# file or define fails the load.
+include "/etc/devvm-cosign/egress-addresses.nft"
+
+# Make the table, then delete it, so loading the file again replaces the rules rather than adding
+# them twice, in one transaction: a file that doesn't load leaves the rules as they were.
+table inet devvm_cosign_egress
+delete table inet devvm_cosign_egress
+
+table inet devvm_cosign_egress {
+  # The resolvers the co-signer's user may ask: systemd-resolved's stub, 127.0.0.53, which
+  # resolv.conf names, and its proxy stub, 127.0.0.54, which passes queries on unchanged; and the
+  # network's resolvers, [base.vm]'s dns among them, which the build VMs ask.
+  set resolvers {
+    type ipv4_addr
+    elements = { 127.0.0.53, 127.0.0.54, $resolvers }
+  }
+
+  # The host's loopback and every range that isn't the internet: this network, private, CGNAT,
+  # link-local, IETF protocol assignments, benchmarking, multicast and reserved.
+  set local4 {
+    type ipv4_addr
+    flags interval
+    elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16,
+           172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15,
+           224.0.0.0/4, 240.0.0.0/4 }
+  }
+
+  # The network's public IPv4 address: through it, a router's hairpin NAT leads back to the
+  # router's own pages and to whatever it forwards into the LAN.
+  set wan {
+    type ipv4_addr
+    flags interval
+    elements = $wan
+  }
+
+  # Only the co-signer's user's packets jump to its rules. A packet with no user's socket, such as
+  # the kernel's own ICMP replies, TCP resets, neighbour discovery and IGMP, matches no user, so
+  # it passes, as every other user's does.
+  chain output {
+    type filter hook output priority filter; policy accept;
+    meta skuid "devvm-cosign" jump cosign
+  }
+
+  # In order: DNS to the resolvers, before the loopback's and the LAN's drops; no IPv6 at all,
+  # refused so a client falls back to IPv4 at once; nothing to the host's own addresses, the
+  # ranges above or the public address; then TCP to 80 and 443 alone.
+  chain cosign {
+    ip daddr @resolvers meta l4proto { udp, tcp } th dport 53 accept
+    meta nfproto ipv6 counter reject
+    fib daddr type local counter drop
+    ip daddr @local4 counter drop
+    ip daddr @wan counter drop
+    meta l4proto tcp tcp dport { 80, 443 } accept
+    counter drop
+  }
+}
