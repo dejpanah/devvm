@@ -2,7 +2,9 @@
 # go installs the Go a mise.lock pins, from Go's own downloads, checked
 # against its SHA-256; recipes checks each release tag as release.sh
 # --ci-tag does, passes over one that can't build a base or whose devvm
-# couldn't check one, and builds each other one's own devvm-basebuild.
+# couldn't check one, and builds each other one's own devvm-basebuild;
+# keys says whether a run has a base to build, from the checkout's base
+# keys and the run's event.
 # A throwaway repo whose origin is a local bare repo, SSH-signed tags, and
 # a go that writes a devvm-basebuild printing its tag's VERSION.
 # The system's commands, not the stubs (ssh-keygen's): git signs with
@@ -93,6 +95,42 @@ stderr '^release: --ci-tag needs DEVVM_RELEASE_SIGNERS, an allowed signers file 
 ! stdout .
 ! exec scripts/base-ci.sh recipes bin3 v1.2.0
 stderr '^base-ci: recipes'' folder isn''t an absolute path: ''bin3''$'
+
+# keys: with all three base keys, every run goes on.
+exec scripts/base-ci.sh keys schedule
+stdout '^ready=true$'
+! stderr .
+exec scripts/base-ci.sh keys workflow_dispatch
+stdout '^ready=true$'
+! stderr .
+! exec scripts/base-ci.sh keys
+stderr '^base-ci: keys needs the run''s event: keys EVENT$'
+! exec scripts/base-ci.sh keys schedule extra
+stderr '^base-ci: keys needs the run''s event: keys EVENT$'
+! exec scripts/base-ci.sh keys ''
+stderr '^base-ci: keys needs the run''s event'
+
+# With one or two of them, every run fails, a scheduled one included.
+rm packaging/keys/base-recovery.pub
+! exec scripts/base-ci.sh keys schedule
+stderr '^base-ci: packaging/keys has base-ci\.pub base-cosign\.pub but not base-recovery\.pub: the base keys are committed together, all three$'
+! stdout .
+rm packaging/keys/base-ci.pub
+! exec scripts/base-ci.sh keys workflow_dispatch
+stderr '^base-ci: packaging/keys has base-cosign\.pub but not base-ci\.pub base-recovery\.pub: '
+! stdout .
+
+# With none, a scheduled run has nothing to do and says so, but a run
+# started by hand or by a release fails, as it asked for a base.
+rm packaging/keys/base-cosign.pub
+exec scripts/base-ci.sh keys schedule
+stdout '^ready=false$'
+stderr '^base-ci: packaging/keys has no base keys yet, so no devvm could check a published base and there''s none to build: nothing to do until they''re made \(docs/content/docs/contributing/github-setup\.md, step 1\)$'
+! exec scripts/base-ci.sh keys workflow_dispatch
+stderr '^base-ci: packaging/keys has no base keys, so no devvm could check a published base: make them first \(docs/content/docs/contributing/github-setup\.md, step 1\)$'
+! stdout .
+! exec scripts/base-ci.sh keys push
+stderr 'make them first'
 ! exec scripts/base-ci.sh nope
 stderr '^base-ci: unknown command ''nope'''
 

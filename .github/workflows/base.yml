@@ -1,7 +1,8 @@
 name: Base
 
 # CI's half of devvm's published base (docs/content/docs/contributing/maintaining.md's CI's base
-# workflow). Every six hours, and when a release's build is handed over, devvm-basebuild plan decides
+# workflow). A first job checks main's base keys: a scheduled run with none ends there, green, with
+# nothing to do. Every six hours, and when a release's build is handed over, devvm-basebuild plan decides
 # whether a base is due: a build for a release in the window that has no root, a newer kernel, or an
 # archive that changed under a base about two days old; a re-sign of the published index, with a new
 # serial and expiry, when it expires within 21 days and no build is due, or within 7 days; or
@@ -51,8 +52,42 @@ env:
   CGO_ENABLED: "0"
 
 jobs:
+  # With none of the base keys, no devvm can check a published base, so there's nothing to build one
+  # for: a scheduled run ends here, with a notice and nothing else run, and a run started by hand or
+  # by a release fails, as it asked for a base. One or two of them fail every run
+  # (scripts/base-ci.sh keys).
+  keys:
+    name: Keys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      ready: ${{ steps.keys.outputs.ready }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the base keys
+        id: keys
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if ! out=$(scripts/base-ci.sh keys "$EVENT" 2> "$RUNNER_TEMP/why"); then
+            echo "::error::$(< "$RUNNER_TEMP/why")"
+            exit 1
+          fi
+          echo "$out" >> "$GITHUB_OUTPUT"
+          if [[ $out == ready=false ]]; then
+            echo "::notice::$(< "$RUNNER_TEMP/why")"
+            printf '## Base: nothing to do\n\n%s\n' "$(< "$RUNNER_TEMP/why")" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   plan:
     name: Plan
+    needs: keys
+    if: needs.keys.outputs.ready == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # The base-plan environment, for the tag signers in its variable RELEASE_TAG_SIGNERS, which only
@@ -73,16 +108,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # With none of the base keys, no devvm can check a published base, so there's nothing to build
-      # one for: the run stops here, before anything is installed or built.
-      - name: Check the base keys
-        run: |
-          for r in ci cosign recovery; do
-            [[ -f packaging/keys/base-$r.pub ]] || {
-              echo "::error::main has no base keys in packaging/keys, so no devvm could check a published base: make them first (docs/content/docs/contributing/github-setup.md, step 1)"
-              exit 1
-            }
-          done
       # The tags as they are on GitHub, their tag objects and signatures, whatever the checkout made of
       # them.
       - name: Fetch the release tags

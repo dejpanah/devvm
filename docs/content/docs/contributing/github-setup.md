@@ -28,7 +28,7 @@ sudo minisign -G -W -p base-cosign.pub -s /etc/devvm-cosign/base.key            
 minisign -G -p base-recovery.pub -s /path/on/an/offline/drive/base-recovery.key     # with a password, offline with the release recovery key
 ```
 
-Each base key is a key of its own, never a release key. Keep `base-ci.key` only until step 11, then delete it. CI's base workflow stops before it installs or builds anything while `main` has no base keys, as [step 12](#12-the-first-base) describes.
+Each base key is a key of its own, never a release key. Keep `base-ci.key` only until step 11, then delete it. While `main` has no base keys, CI's base workflow installs and builds nothing, as [step 12](#12-the-first-base) describes.
 
 ## 2. The GitHub App
 
@@ -243,11 +243,9 @@ Check each with `gh api repos/devvmhq/devvm/environments/<environment>`, where `
 
 ## 12. The first base
 
-The Base workflow runs every six hours from the commit that adds it, and while `main` has no base keys each run stops before it installs or builds anything, pointing at step 1. Turn it off until the keys are on `main`, and on again with them:
+The Base workflow runs every six hours from the commit that adds it. While `main` has no base keys, a scheduled run only checks for them and ends with a notice that there's nothing to do, so it stays green, but a run you start, or a release starts, fails, pointing at step 1. Once the keys are on `main`, each run plans as usual and builds once a release tag that has them is due a base, such as a release candidate's, whose release starts a run. You can also start one:
 
 ```sh
-gh workflow disable base.yml --repo devvmhq/devvm     # until the base keys are committed
-gh workflow enable base.yml --repo devvmhq/devvm      # once they're on main
 gh workflow run base.yml --repo devvmhq/devvm --ref main -f waiting=v<version>   # a base for a release candidate's tag
 gh run watch --repo devvmhq/devvm
 ```

@@ -17,6 +17,13 @@
 #                               PATH" on stdout; a tag without them can't build a base, or its devvm
 #                               couldn't check one, and is passed over, saying so on stderr, as is
 #                               one whose devvm-basebuild doesn't build
+#   scripts/base-ci.sh keys EVENT
+#                               whether this checkout has the base keys, for the run started by
+#                               EVENT, GitHub's event name: "ready=true" on stdout with all three;
+#                               with none, a scheduled run's "ready=false", saying on stderr that
+#                               there's nothing to build, but any other run fails, as it asked
+#                               for a base no devvm could check; and with one or two, every run
+#                               fails, as they're committed together
 # Each tag's devvm-basebuild works out its own root's key, so a tag's recipe is never read with
 # another's code. The tests set DEVVM_RELEASE_TEST_FILE_URLS to the folder of their own tarballs, the
 # one folder LOCK's download may then name by file:// URL, as release.sh's do.
@@ -106,7 +113,27 @@ recipes() {
   done
 }
 
+# keys EVENT: whether there's a base to build, from this checkout's base keys.
+keys() {
+  local event=$1 r have='' missing=''
+  for r in ci cosign recovery; do
+    if [[ -f $root/packaging/keys/base-$r.pub ]]; then have+=" base-$r.pub"; else missing+=" base-$r.pub"; fi
+  done
+  if [[ -z $missing ]]; then
+    echo ready=true
+    return
+  fi
+  [[ -z $have ]] || die "packaging/keys has$have but not$missing: the base keys are committed together, all three"
+  [[ $event == schedule ]] ||
+    die "packaging/keys has no base keys, so no devvm could check a published base: make them first (docs/content/docs/contributing/github-setup.md, step 1)"
+  echo "base-ci: packaging/keys has no base keys yet, so no devvm could check a published base and there's none to build: nothing to do until they're made (docs/content/docs/contributing/github-setup.md, step 1)" >&2
+  echo ready=false
+}
+
 case ${1:-} in
+  keys)
+    [[ $# == 2 && -n $2 ]] || die "keys needs the run's event: keys EVENT"
+    keys "$2" ;;
   go)
     [[ $# == 3 ]] || die "go needs a mise.lock and a folder: go LOCK DIR"
     install_go "$2" "$3" ;;
@@ -114,5 +141,5 @@ case ${1:-} in
     [[ $# -ge 2 ]] || die "recipes needs a folder: recipes DIR TAG…"
     shift
     recipes "$@" ;;
-  *) die "unknown command '${1:-}' (go LOCK DIR, recipes DIR TAG…)" ;;
+  *) die "unknown command '${1:-}' (keys EVENT, go LOCK DIR, recipes DIR TAG…)" ;;
 esac
