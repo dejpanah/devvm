@@ -21,7 +21,7 @@ stdout '^==> image_ready image=base$'
 rm $XDG_CONFIG_HOME/devvm/config.toml
 exec devvm images rm --force base
 
-# No base keys, as a devvm built before they're made, whatever
+# No base keys, as a devvm built before they were made, whatever
 # packaging/keys holds.
 env KEYS=$DEVVM_BASE_KEYS
 env DEVVM_BASE_KEYS=none

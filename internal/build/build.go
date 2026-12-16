@@ -80,9 +80,8 @@ type Env struct {
 	// downloaded (downloads).
 	Local bool
 	// BaseKeys are the base keys' public halves, by role, two of which
-	// sign each published base's index: devvm's own (none until the real
-	// keys are made), or a test build's DEVVM_BASE_KEYS; none checks
-	// nothing out.
+	// sign each published base's index: devvm's own, from packaging/keys,
+	// or a test build's DEVVM_BASE_KEYS; none checks nothing out.
 	BaseKeys map[minisign.Role]string
 	// Now is the clock a published base's dates are checked against; nil
 	// for time.Now.

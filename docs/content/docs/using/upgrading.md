@@ -63,7 +63,7 @@ A devvm built without a release key it can read can't check a release's signatur
 
 devvm upgrade downloads over HTTPS only, and checks each file before it uses the next:
 
-1. It downloads the release's `SHA256SUMS` and its signatures, and checks that the release key that has signed every release so far signed it for that release's version, or, once devvm has its three new release keys built in, that two of them did. The keys are built into the devvm you have, so a replaced release can't bring its own ([the release keys and the signatures](../internals/install.md#the-release-keys-and-the-signatures)).
+1. It downloads the release's `SHA256SUMS` and its signatures, and checks that the release key that has signed every release so far signed it for that release's version, or that two of devvm's three new release keys did. The keys are built into the devvm you have, so a replaced release can't bring its own ([the release keys and the signatures](../internals/install.md#the-release-keys-and-the-signatures)).
 2. It downloads the archive for this machine and checks it against its checksum in `SHA256SUMS`.
 3. It unpacks the archive, which must hold only devvm's files in one folder.
 4. It runs the new devvm with `--version`, which must say the release's version.

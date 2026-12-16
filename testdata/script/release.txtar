@@ -44,7 +44,7 @@ stderr 'not a key in packaging/release-signer$'
 ! exists log
 
 # The release keys a tag's devvm and install.sh check releases with:
-# none, as until the real keys are made, with install.sh's lines empty,
+# none, as before the real keys were made, with install.sh's lines empty,
 # or all three, each a different key, not the old release key, none of
 # them marked PLACEHOLDER, and each the same as install.sh's line.
 # Anything else is refused before anything is built, by --check and
@@ -85,8 +85,7 @@ stderr '^release: v1.2.3''s install.sh has release_cosign_key=\S*, not packaging
 
 # The base keys, which a tag's devvm checks a published base with, are
 # held to the same: none or all three, each a key of its own, none a
-# release key, and none marked PLACEHOLDER, as the committed ones are
-# until the real base keys are made.
+# release key, and none marked PLACEHOLDER, as the committed ones are.
 exec bash keys.sh basemarked
 ! exec repo/scripts/release.sh
 stderr '^release: v1.2.3''s packaging/keys/base-cosign.pub is a placeholder key: make the real base keys first \(docs/content/docs/contributing/maintaining.md\)$'

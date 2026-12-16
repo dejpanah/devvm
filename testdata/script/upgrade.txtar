@@ -90,9 +90,9 @@ stderr '^devvm: upgrade_bad_signature version=0.2.0$'
 ! exists pfx/lib/devvm/0.2.0
 
 # With the release keys built in, a release that only this test's release
-# keys signed is refused. While devvm has none built in, it's refused for
-# want of the old release key's signature; once it has them, because
-# they aren't this test's. TestFetchWithoutReleaseKeys pins the first.
+# keys signed is refused, because they aren't this test's. A devvm built
+# without them refuses it for want of the old release key's signature,
+# which TestFetchWithoutReleaseKeys pins.
 release_server -keys 0.2.0
 env DEVVM_RELEASE_KEYS=
 ! exec pfx/bin/devvm upgrade --force

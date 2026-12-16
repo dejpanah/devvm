@@ -120,11 +120,11 @@ func TestFetchSignatures(t *testing.T) {
 	}
 }
 
-// A devvm built without the release keys, as devvm is until they're made,
-// checks the old release key's signature alone: a release as it bridges
-// passes on that signature, and one whose old key's signature is missing,
-// another key's or another release's is refused, however many of the
-// release keys signed it.
+// A devvm built without the release keys, as one from before they were
+// made is, checks the old release key's signature alone: a release as it
+// bridges passes on that signature, and one whose old key's signature is
+// missing, another key's or another release's is refused, however many of
+// the release keys signed it.
 func TestFetchWithoutReleaseKeys(t *testing.T) {
 	s := upgradetest.NewSigners()
 	other := upgradetest.NewSigners()

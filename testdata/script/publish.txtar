@@ -88,7 +88,7 @@ exec bash refs.sh
 cmp stdout refs.before
 exists repo/dist/SHA256SUMS.minisig
 
-# The repo has no release keys, as devvm has none until they're made:
+# The repo has no release keys, as devvm had none before they were made:
 # the release is signed with the release key alone, as before them, and
 # its install.sh trusts no release key.
 exec minisign -Vm repo/dist/SHA256SUMS -p repo/packaging/minisign.pub

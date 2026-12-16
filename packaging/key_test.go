@@ -33,8 +33,8 @@ func TestMinisignKey(t *testing.T) {
 	}
 }
 
-// releaseKeys are keys/'s release keys, by role: none until the real keys
-// are made, and a role without a key has no entry.
+// releaseKeys are keys/'s release keys, by role, and a role without a key
+// has no entry.
 func releaseKeys() map[minisign.Role]string {
 	pub := map[minisign.Role]string{}
 	for _, r := range minisign.Roles() {
@@ -86,10 +86,11 @@ func checkInstallScriptKeys(script string, pub map[minisign.Role]string) error {
 	return nil
 }
 
-// The release keys in keys/ are none, until the real keys are made, or
-// all three, each a different minisign key and none the old release key's
-// (checkReleaseKeys). Every release-*.pub there is a key Key reads, so a
-// malformed file never passes as no key. A key is read only from keys/.
+// The release keys in keys/ are none, as in a commit from before the real
+// keys were made, or all three, each a different minisign key and none
+// the old release key's (checkReleaseKeys). Every release-*.pub there is a
+// key Key reads, so a malformed file never passes as no key. A key is read
+// only from keys/.
 func TestReleaseKeys(t *testing.T) {
 	pub := releaseKeys()
 	if err := checkReleaseKeys(pub, MinisignKey()); err != nil {
@@ -157,8 +158,8 @@ func TestReleaseRefusesPlaceholders(t *testing.T) {
 	}
 }
 
-// baseKeys are keys/'s base keys, by role: none until the real keys are
-// made, and a role without a key has no entry.
+// baseKeys are keys/'s base keys, by role, and a role without a key has
+// no entry.
 func baseKeys() map[minisign.Role]string {
 	pub := map[minisign.Role]string{}
 	for _, r := range minisign.Roles() {
@@ -188,9 +189,10 @@ func checkBaseKeys(pub map[minisign.Role]string, others []string) error {
 	return nil
 }
 
-// The base keys in keys/ are none, until the real keys are made, or three
-// (checkBaseKeys), none marked PLACEHOLDER (TestReleaseRefusesPlaceholders).
-// Every base-*.pub there is a key Key reads.
+// The base keys in keys/ are none, as in a commit from before the real
+// keys were made, or three (checkBaseKeys), none marked PLACEHOLDER
+// (TestReleaseRefusesPlaceholders). Every base-*.pub there is a key Key
+// reads.
 func TestBaseKeys(t *testing.T) {
 	pub := baseKeys()
 	others := []string{MinisignKey()}

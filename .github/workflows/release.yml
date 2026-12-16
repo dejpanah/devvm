@@ -43,7 +43,7 @@ jobs:
           fetch-depth: 0
       # A tag whose commit has none of the release keys stops here, before anything is installed or
       # built: its devvm couldn't check CI's and the co-signer's signatures, so it's published with
-      # scripts/publish.sh --local until the keys are made. release.sh --ci checks the keys in full.
+      # scripts/publish.sh --local instead. release.sh --ci checks the keys in full.
       - name: Check the release keys
         run: |
           [[ -f packaging/keys/release-ci.pub ]] || {

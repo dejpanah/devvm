@@ -269,11 +269,12 @@ tag_version() {
 }
 # A release's devvm and install.sh check releases with the release keys in its commit's packaging/keys
 # and install.sh's release_<role>_key lines. A devvm with some of the three keys refuses every
-# upgrade, so a release has none of them or all three. With none, as until the real keys are made,
-# install.sh's lines are empty, and the release is checked with the old release key alone. With all
-# three, each is a minisign public key, a different one, not a placeholder, and the same as
-# install.sh's line. A placeholder is a key marked PLACEHOLDER in its comment, such as a stand-in
-# that nobody holds the secret half of. Only a snapshot, a test build, may have one.
+# upgrade, so a release has none of them or all three. With none, as in a commit from before the
+# real keys were made, install.sh's lines are empty, and the release is checked with the old
+# release key alone. With all three, each is a minisign public key, a different one, not a
+# placeholder, and the same as install.sh's line. A placeholder is a key marked PLACEHOLDER in its
+# comment, such as a stand-in that nobody holds the secret half of. Only a snapshot, a test build,
+# may have one.
 # placeholder PUB: whether PUB, a .pub file's text, is marked PLACEHOLDER in its comment.
 placeholder() { [[ $(sed -n 1p <<<"$1") == *PLACEHOLDER* ]]; }
 
@@ -522,9 +523,9 @@ if ! $snapshot; then
     [[ $line == "release_${r}_key=$k" ]] || die "$ref's install.sh has ${line:-no release_${r}_key=}, not $f's key"
   done
   # The base keys, which its devvm checks a published base's index with: none, or all three, each a
-  # minisign key of its own, none a release key or the old one, and none a placeholder. None is
-  # committed until the real base keys are made, and its devvm then builds base on each machine,
-  # which only a prerelease or a release older than 0.2.1 may ship with (needs_base_keys).
+  # minisign key of its own, none a release key or the old one, and none a placeholder. A commit from
+  # before the real base keys were made has none, and its devvm builds base on each machine, which
+  # only a prerelease or a release older than 0.2.1 may ship with (needs_base_keys).
   have=0 missing=
   for r in ci cosign recovery; do
     if git cat-file -e "$commit:packaging/keys/base-$r.pub" 2>/dev/null; then

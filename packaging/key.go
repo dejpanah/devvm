@@ -14,7 +14,7 @@ import (
 	"strings"
 )
 
-// files is this folder, the keys among it once they exist.
+// files is this folder, the keys among it.
 //
 //go:embed *
 var files embed.FS
@@ -42,8 +42,8 @@ func trusted(fsys fs.FS, name string) string {
 // placeholder is whether a key file, as minisign writes one, is marked
 // PLACEHOLDER in its comment, its first line: a stand-in whose secret half
 // nobody holds, which scripts/release.sh refuses to build a release with,
-// and which no devvm trusts (Trusted). None is committed: keys/ has no key
-// until the real ones are made.
+// and which no devvm trusts (Trusted). None is committed: keys/ holds the
+// real keys.
 func placeholder(file []byte) bool {
 	first, _, _ := strings.Cut(string(file), "\n")
 	return strings.Contains(first, "PLACEHOLDER")

@@ -75,7 +75,8 @@ func TestReleaseReadsNoOverrides(t *testing.T) {
 	if up.Source.URL != upgrade.Repo || up.Source.Key != packaging.MinisignKey() || up.Current != devvmVersion() {
 		t.Errorf("upgrade's source %q, key %q, version %q", up.Source.URL, up.Source.Key, up.Current)
 	}
-	// The release keys are keys/'s: none until they're made, or all three.
+	// The release keys are keys/'s: all three, or none in a build from
+	// before they were made.
 	have := 0
 	for _, r := range minisign.Roles() {
 		want := packaging.Trusted(minisign.KeyFile(minisign.Release, r))
@@ -126,8 +127,7 @@ func TestBaseURL(t *testing.T) {
 }
 
 // keysOf reads a test build's ROLE=KEY words when it's given them,
-// and otherwise kind's keys built in, but for a placeholder: none of
-// either kind until the real keys are made.
+// and otherwise kind's keys built in, but for a placeholder.
 func TestKeysOf(t *testing.T) {
 	ci, cosign := minisigntest.NewKey().Public(), minisigntest.NewKey().Public()
 	if got := keysOf(minisign.Base, "ci="+ci+" cosign="+cosign); len(got) != 2 || got[minisign.CI] != ci || got[minisign.Cosign] != cosign {
