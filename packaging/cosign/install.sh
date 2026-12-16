@@ -62,7 +62,7 @@ install -m 0755 -o root -g root "$bin" /usr/local/bin/devvm-cosign
 install -d -m 0755 -o root -g root /usr/local/share/devvm-cosign
 install -m 0644 -o root -g root "$here/containers.conf" /usr/local/share/devvm-cosign/containers.conf
 rm -f /etc/systemd/system/devvm-cosign.service
-for u in devvm-cosign@.service devvm-cosign.timer devvm-cosign-releases.timer devvm-cosign-podman.service devvm-cosign-failed.service; do
+for u in devvm-cosign.slice devvm-cosign@.service devvm-cosign.timer devvm-cosign-releases.timer devvm-cosign-podman.service devvm-cosign-failed.service; do
   install -m 0644 -o root -g root "$here/$u" "/etc/systemd/system/$u"
 done
 if [[ -f $etc/base.key ]]; then

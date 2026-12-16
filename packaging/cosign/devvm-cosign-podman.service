@@ -23,8 +23,19 @@ Environment=XDG_RUNTIME_DIR=/run/devvm-cosign
 Environment=HOME=/var/lib/devvm-cosign-build
 # The service's cgroup is the user's to divide, so release.sh's --pids-limit and --memory apply.
 Delegate=yes
+# Its containers share devvm-cosign.slice's memory with the runs and their base builds' QEMU. Of
+# that, they get at most a release's container, 8 GiB (release.sh's --memory), beside a base's
+# key container, 2 GiB (vm.go), and a GiB for podman, conmon, pasta and pulls, and no swap. When
+# the slice runs out, as a release built while a base builds can, the kernel stops a process of
+# this service's, not QEMU and its hours of build: at 1000, the most, each process here outscores
+# every one at 0, whatever their sizes, and a rootless container's oom_score_adj can't be lower
+# than the service's.
+Slice=devvm-cosign.slice
+MemoryMax=11G
+MemorySwapMax=0
+OOMScoreAdjust=1000
 # Each container's cgroup goes below the service's own (podman's cgroups = "split"), as the one place
-# the user may make one: by default crun makes it beside the service's, in system.slice, which the
+# the user may make one: by default crun makes it beside the service's, in its slice, which the
 # user can't write, so every container with limits fails to start. install.sh installs the file,
 # root's, where neither a build nor the build folder's config can change it.
 Environment=CONTAINERS_CONF_OVERRIDE=/usr/local/share/devvm-cosign/containers.conf
