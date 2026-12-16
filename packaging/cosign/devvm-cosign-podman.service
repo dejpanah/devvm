@@ -23,6 +23,11 @@ Environment=XDG_RUNTIME_DIR=/run/devvm-cosign
 Environment=HOME=/var/lib/devvm-cosign-build
 # The service's cgroup is the user's to divide, so release.sh's --pids-limit and --memory apply.
 Delegate=yes
+# Each container's cgroup goes below the service's own (podman's cgroups = "split"), as the one place
+# the user may make one: by default crun makes it beside the service's, in system.slice, which the
+# user can't write, so every container with limits fails to start. install.sh installs the file,
+# root's, where neither a build nor the build folder's config can change it.
+Environment=CONTAINERS_CONF_OVERRIDE=/usr/local/share/devvm-cosign/containers.conf
 # Each start begins with nothing of the last run's: the user's podman files in /dev/shm, its locks',
 # which outlive the service and which no folder below holds (systemd passes find the pattern as it
 # is), then podman's config, which the reset reads, then its images and containers (the reset, as

@@ -58,6 +58,9 @@ install -d -m 0700 -o "$user" -g "$user" "$state" "$state/src" "$state/stage" "$
   "$state/src-base" "$state/stage-base" "$state/images" "$build" "$build/work" \
   "$build/.config" "$build/.local" "$build/.local/share" "$build/.local/share/containers"
 install -m 0755 -o root -g root "$bin" /usr/local/bin/devvm-cosign
+# podman's config for the podman service, which puts each container's cgroup below the service's.
+install -d -m 0755 -o root -g root /usr/local/share/devvm-cosign
+install -m 0644 -o root -g root "$here/containers.conf" /usr/local/share/devvm-cosign/containers.conf
 rm -f /etc/systemd/system/devvm-cosign.service
 for u in devvm-cosign@.service devvm-cosign.timer devvm-cosign-releases.timer devvm-cosign-podman.service devvm-cosign-failed.service; do
   install -m 0644 -o root -g root "$here/$u" "/etc/systemd/system/$u"

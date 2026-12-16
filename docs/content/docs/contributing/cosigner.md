@@ -123,6 +123,7 @@ Each run also looks at the base repository, as it does at `devvm`'s releases, an
 | File | What |
 | --- | --- |
 | `/usr/local/bin/devvm-cosign` | the program, built from a release tag the maintainer checked |
+| `/usr/local/share/devvm-cosign/containers.conf` | the podman service's config, root's, which puts each container's cgroup below the service's |
 | `/etc/devvm-cosign/config.toml` | everything it trusts and signs with, root's, readable by its group, `devvm-cosign` |
 | `/etc/devvm-cosign/*.key`, `app.pem` | its minisign secret keys and the GitHub App's private key, root's, mode 0600, which reach the service as systemd's credentials |
 | `/var/lib/devvm-cosign/state.json` | what it signed, made, published, refused and alerted on |
@@ -197,7 +198,7 @@ GitHub lists releases and runs newest first, so the co-signer reads them a page 
 
 The co-signer runs on any Linux machine with systemd, podman (or Docker), git, bash, curl and `ssh-keygen`, and to build bases, an x86_64 machine with KVM, QEMU, passt, skopeo and bubblewrap, 8 cores and 16 GB recommended (4 cores work, slower), and at least `disk_gib` plus 25 GB free, 70 GB with the default, as a build VM starts only with room for its disks, and the builder images and the build folder share the space. Nothing reaches it from outside: it calls GitHub's API, fetches from GitHub, and its builds download Go, GoReleaser and Go's modules. A base's build reaches `snapshot.ubuntu.com`, `archive.ubuntu.com`, `ports.ubuntu.com` and `security.ubuntu.com` for Ubuntu's packages, and `github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com` for the pinned downloads of `base.sh` and the features. The co-signer itself reaches `api.github.com`, `uploads.github.com`, GitHub's storage for downloads, Go's downloads and module proxy, and Docker Hub, which keeps the builder images.
 
-1. **Install what it runs,** such as `sudo dnf install podman git curl openssh-clients qemu-system-x86 passt skopeo bubblewrap` on Fedora or `sudo apt install podman git curl openssh-client qemu-system-x86 passt skopeo bubblewrap` on Debian or Ubuntu, and [mise](https://mise.jdx.dev), for the Go the tag pins.
+1. **Install what it runs,** such as `sudo dnf install podman git curl openssh-clients qemu-system-x86 passt skopeo bubblewrap minisign` on Fedora or `sudo apt install podman git curl openssh-client qemu-system-x86 passt skopeo bubblewrap minisign` on Debian or Ubuntu, and [mise](https://mise.jdx.dev), for the Go the tag pins. minisign makes the co-signer's keys, as [Making its keys](#making-its-keys) shows. The state folder, `/var/lib/devvm-cosign`, needs the free space above, and Fedora Server's installer gives the root file system 15 GB of its volume group by default, so check `df -h /var/lib` and grow it first: `sudo vgs` names the volume group and shows its free space, and `sudo lvextend -r -l +100%FREE fedora/root` gives the root all of it, with `fedora` replaced by the name `vgs` showed.
 2. **Make the base build VM,** once, from the checkout of the next step, and put its files where the config pins them: `packaging/cosign/build-vm.sh /tmp/devvm-vm`, then `sudo install -d -m 0755 /var/lib/devvm-cosign/vm && sudo install -m 0644 /tmp/devvm-vm/{vmlinuz,initrd.img,root.ext4} /var/lib/devvm-cosign/vm/`, with the SHA-256s it prints in `[base.vm]`. Make it again, and pin the new SHA-256s, whenever a release you install changes `build-vm.sh`, as the VM you made keeps the script it was made with. It runs mmdebstrap in a `--privileged` podman container, and the VM it makes registers qemu-user's binfmt handlers itself, so arm64's base builds under emulation there. Releases don't need it.
 3. **Check out devvm at a release tag** and build the co-signer from it, with the Go that the tag's `mise.lock` pins:
 
@@ -225,11 +226,18 @@ The co-signer runs on any Linux machine with systemd, podman (or Docker), git, b
 
 `init` writes the first `state.json` from what GitHub has published, so the co-signer signs only newer releases and bases and alerts on any release published after it, and it refuses to replace a state there is.
 
+Once the co-signer is live, check while its first build's container runs that `release.sh`'s limits hold in the container's cgroup, which only the real machine shows:
+
+```sh
+cg=/sys/fs/cgroup$(systemctl show -P ControlGroup devvm-cosign-podman.service)
+sudo grep -r . "$cg" --include=memory.max --include=pids.max   # a container's libpod-payload-<id>: 8589934592 and 8192
+```
+
 The units:
 
 - **`devvm-cosign@.service`** runs `devvm-cosign <instance>` as `devvm-cosign`, once per start: `devvm-cosign@run` for the timer, `@releases` for a release that shouldn't wait for a base's build, and `@check` and `@init` for setting up. It loads the release key and the app's key as systemd's credentials (`LoadCredential=`), and the base key through the drop-in `devvm-cosign-base.conf`, because a credential that isn't there fails the service. It runs with `NoNewPrivileges`, `ProtectSystem=strict`, `/var/lib/devvm-cosign` and `/var/lib/devvm-cosign-build` its only writable folders, `ProtectHome`, a private `/tmp`, a PID namespace of its own, no capabilities, and a 3-hour limit, and when it fails it starts `devvm-cosign-failed.service`. The base's drop-in also gives it `/dev/kvm` and the `kvm` group, and no other device but the pseudo-devices (`DevicePolicy=closed`), for the build VMs, at most 90% of the machine's memory and no swap (`MemoryMax=`, `MemorySwapMax=0`), so `memory_gib` and a GiB or so more for QEMU must fit within that, and a 50-hour limit, as each VM, one for each recipe and architecture a base needs built, may run for its `hours`: four VMs at 12 hours fit, so a window of three recipes needs `hours` of 8 at most.
 - **`devvm-cosign.timer`** starts `devvm-cosign@run` hourly, and at boot for a run the machine was off for. systemd doesn't start it again while it's still running, as it is for as long as a base builds, so **`devvm-cosign-releases.timer`** starts `devvm-cosign@releases` hourly at the half hour, which publishes releases then. Each run waits for the state's lock while the other holds it.
-- **`devvm-cosign-podman.service`** is the rootless podman service, as the same user, that the builds' containers run in, through `CONTAINER_HOST`. podman can't map a user namespace for its containers under `NoNewPrivileges`, because `newuidmap` gets its privilege from a file capability, so the containers run in this service, which has no `NoNewPrivileges` and whose cgroup is delegated to the user, so `release.sh`'s process and memory limits apply. Its `HOME` is the build folder, where podman keeps its config and storage. Each time it starts, it deletes the user's `libpod*` files in `/dev/shm`, podman's locks, which outlive the service, then everything in the build folder, its images and containers with `podman system reset`, so each run pulls its build's image again, and a start that fails starts `devvm-cosign-failed.service`. A start fails when a build left files the co-signer's user can't delete, and until root deletes them, `sudo rm -rf /var/lib/devvm-cosign-build/*`, no run starts. It runs only while a run needs it (`StopWhenUnneeded=`).
+- **`devvm-cosign-podman.service`** is the rootless podman service, as the same user, that the builds' containers run in, through `CONTAINER_HOST`. podman can't map a user namespace for its containers under `NoNewPrivileges`, because `newuidmap` gets its privilege from a file capability, so the containers run in this service, which has no `NoNewPrivileges` and whose cgroup is delegated to the user, so `release.sh`'s process and memory limits apply. Its config, `/usr/local/share/devvm-cosign/containers.conf` (`CONTAINERS_CONF_OVERRIDE`), puts each container's cgroup below the service's (`cgroups = "split"`), because crun otherwise makes it beside the service's, in `system.slice`, where the co-signer's user can't make one, so every container with limits would fail to start. Its `HOME` is the build folder, where podman keeps its config and storage. Each time it starts, it deletes the user's `libpod*` files in `/dev/shm`, podman's locks, which outlive the service, then everything in the build folder, its images and containers with `podman system reset`, so each run pulls its build's image again, and a start that fails starts `devvm-cosign-failed.service`. A start fails when a build left files the co-signer's user can't delete, and until root deletes them, `sudo rm -rf /var/lib/devvm-cosign-build/*`, no run starts. It runs only while a run needs it (`StopWhenUnneeded=`).
 - **`devvm-cosign-failed.service`** runs `devvm-cosign failed`, which runs the notify command, and reads no key.
 
 ### What a build's container can reach
@@ -248,10 +256,10 @@ What's still shared is the user and the machine. An escaped process can slow the
 A base's build runs Ubuntu's packages' maintainer scripts as root in a `--privileged` container, with no seccomp or SELinux confinement, so a kernel escape from it would reach the co-signer's keys and its App, and through them the Homebrew tap. It runs in a KVM VM instead, which puts a hypervisor in between. The co-signer makes the VM for one build and deletes it after, and its boundary is:
 
 - **No shares.** The VM has disks of its own and nothing else: the pinned root, which it never writes, as QEMU keeps its writes in a temporary file (`snapshot=on`); an input disk with a tar of the tag's `devvm-basebuild`, the builder image and the script it runs; a scratch disk it formats for the build; and an output disk it writes one tar on. QEMU reads each as a raw disk, never as another format, so nothing the VM writes on one can name a file of the host's, and it runs with no default devices, no display, and its own seccomp sandbox (`-sandbox on,…,spawn=deny`).
-- **No route to the host's loopback.** Its network is passt's, started with `--no-map-gw`, so the gateway's address doesn't lead to the host's loopback services, as QEMU's user network's does. That's all it keeps from the VM: passt makes the VM's connections from the co-signer's own service, so the VM reaches everything that service can, the services the host binds on its own LAN or public address, the LAN, and a cloud's metadata address among them. Keep the machine for the co-signer, bind nothing on it but to the loopback, and give it a firewall that drops the co-signer's user's traffic (`meta skuid devvm-cosign` in nftables) to the host's own addresses, private ranges and link-local addresses, but for the resolver `dns` names, and lets out only the hosts [Setting it up](#setting-it-up) lists. devvm doesn't install that rule.
+- **No route to the host's loopback.** Its network is passt's, started with `--no-map-gw`, so the gateway's address doesn't lead to the host's loopback services, as QEMU's user network's does. That's all it keeps from the VM: passt makes the VM's connections from the co-signer's own service, so the VM reaches everything that service can, the services the host binds on its own LAN or public address, the LAN, and a cloud's metadata address among them. Keep the machine for the co-signer, bind nothing on it but to the loopback, and give it [the egress firewall](#the-egress-firewall) below, which devvm doesn't install. It lets the co-signer's user's traffic out only as DNS to the resolvers and as TCP over IPv4 to ports 80 and 443, refuses all its IPv6, and drops it to the host's own addresses and to loopback, private, link-local, CGNAT and multicast ranges. A build can then reach any public web server, not only the hosts [Setting it up](#setting-it-up) lists, but nothing on the LAN or the host.
 - **A pinned system.** Its kernel, initrd and root are the ones `build-vm.sh` made, each checked against its SHA-256 before each boot.
 - **Only the build's files come back,** read from the output disk's tar as the VM wrote it: the run's status and log, and the files a build publishes for the root's key and architecture, each a regular file within 2 GiB, 4 GiB in all, any other name refused but the index's entries `devvm-basebuild` writes (`index-<arch>.json`), which are passed over, and a sparse file refused whatever its name, within `hours`, after which the VM is stopped. The VM keeps its log's last 64 MiB, and a longer one fails the build, saying so, after its end is shown. Nothing of the VM's decides what the files are: the root's key and the bundle's are worked out outside the VM, in a container with no network, and the co-signer reads every file and its contents itself.
-- **QEMU in a sandbox of its own.** QEMU runs in bubblewrap's sandbox (`bwrap`): new user, PID, IPC, UTS and network namespaces, no capabilities, and a root of its own that holds only `/usr`, `/dev` with `/dev/kvm`, a `/tmp` of its own, the VM's pinned files, read-only, and its disks' folder and passt's socket's. The keys' credentials folder, the config, the state folder and the co-signer's processes aren't in it, nor is `/proc`, which a new PID namespace can't mount under the service's `ProtectKernelTunables=`. What QEMU and passt write goes to the journal with its control characters replaced, and no more than 1 MiB of it, as a guest can make QEMU warn as often as it likes. A process that escaped QEMU can write in its disks' folder, so the co-signer reads the output disk through the file it opened before QEMU started, never by its path again. Such a process can still fill the state folder's file system there, and use memory until the unit's `MemoryMax=`, 90% of the machine's, with no swap (`MemorySwapMax=0`), stops it. A folder it leaves that its user can't read, such as one of mode 000, doesn't stop later builds, as the co-signer makes each folder in `vm-work/` its own to read and search again before deleting it, which it can, as the process ran as its user. The sandbox doesn't stop a user namespace below its own, as bwrap's `--disable-userns` writes `/proc/sys`, which the unit's `ProtectKernelTunables=` makes read-only, so a kernel bug that a user namespace reaches is open to such a process. The sandbox has run on Fedora in a user unit with the service's hardening, not yet in `devvm-cosign@run` itself, and a user unit differs: it most likely doesn't enforce the device policy, and it adds a user namespace of its own (`PrivateUsers=`); on Ubuntu, AppArmor's limit on unprivileged user namespaces may stop bwrap in the unit, so check it there before relying on it ([Its tests](#its-tests)).
+- **QEMU in a sandbox of its own.** QEMU runs in bubblewrap's sandbox (`bwrap`): new user, PID, IPC, UTS and network namespaces, no capabilities, and a root of its own that holds only `/usr`, `/dev` with `/dev/kvm`, a `/tmp` of its own, the VM's pinned files, read-only, and its disks' folder and passt's socket's. The keys' credentials folder, the config, the state folder and the co-signer's processes aren't in it, nor is `/proc`, which a new PID namespace can't mount under the service's `ProtectKernelTunables=`. What QEMU and passt write goes to the journal with its control characters replaced, and no more than 1 MiB of it, as a guest can make QEMU warn as often as it likes. A process that escaped QEMU can write in its disks' folder, so the co-signer reads the output disk through the file it opened before QEMU started, never by its path again. Such a process can still fill the state folder's file system there, and use memory until the unit's `MemoryMax=`, 90% of the machine's, with no swap (`MemorySwapMax=0`), stops it. A folder it leaves that its user can't read, such as one of mode 000, doesn't stop later builds, as the co-signer makes each folder in `vm-work/` its own to read and search again before deleting it, which it can, as the process ran as its user. bwrap doesn't stop a user namespace below its own, as its `--disable-userns` writes `/proc/sys`, which the unit's `ProtectKernelTunables=` makes read-only, but QEMU's own seccomp filter does. Under `spawn=deny`, it refuses `unshare`, `setns`, a `clone` that makes a namespace, `clone3`, `fork` and `execve`, and a process that escaped QEMU keeps that filter, as no process can drop one. On Fedora 45, the sandbox and a base's builds for both architectures have run through `BaseBuild` in a transient system unit (`systemd-run`) with the run unit's settings and its base drop-in's, beside the podman service and behind [the egress firewall](#the-egress-firewall), where passt isolated itself too. That wasn't `devvm-cosign@run` itself, which has no keys or App until the co-signer goes live, so check its first base's build in the journal then. With `cpus` of 12 and `memory_gib` of 20, on 8 cores, 16 threads and 30 GB, amd64's build took 34 minutes and arm64's, under emulation, 36, the unit's memory peaked at 19.2 GB and 20.2 GB, and arm64's disks at 10.4 GiB, well within the default `disk_gib`. On Ubuntu, AppArmor's limit on unprivileged user namespaces may stop bwrap in the unit, so check it there before relying on it ([Its tests](#its-tests)).
 - **passt outside the sandbox.** passt runs outside bwrap, as the co-signer's user, in the run unit's own namespaces, where the keys' credentials folder is, and it parses every packet the VM sends. What keeps a bug in it from the keys is passt's own isolation, which it sets up once it has started: namespaces of its own with an empty root and a seccomp filter. bwrap can't hold it, as passt needs `/proc/self/exe` to isolate itself.
 - **Room on the disk.** A VM starts only when the state folder's file system has room for the most its disks can hold, `disk_gib`'s scratch disk, the 4.1 GiB output disk and the root's writes, up to the root's size, with 5 GiB to spare, so a build that fills them can't fill the file system that the state and releases need.
 
@@ -260,6 +268,72 @@ The VM's disks and QEMU's temporary files are in the state folder's `vm-work/`, 
 What's still shared is the user and the machine. QEMU's sandbox and passt run as the co-signer's own user, so a process that escaped QEMU, and then the sandbox's namespaces through the kernel, or one that escaped passt and then its isolation, would read the keys, as one that escaped a build's container through the kernel would. A bug in the kernel's KVM itself takes the guest to the host's kernel without escaping QEMU at all, past bwrap and any unit alike, so keep the machine for the co-signer alone. Taking the user away needs QEMU, and passt with it, in a unit of its own, as another user, which an unprivileged service can't start: a socket-activated `devvm-cosign-vm@.service` with `DynamicUser=`, no credentials, `InaccessiblePaths=` for the config, the state and the credentials, and `/dev/kvm` alone, to which the co-signer would pass the VM's disks as open files over the socket (`-add-fd`), so it could reach no path of the co-signer's. QEMU's `-kernel` and `-initrd` take paths, though, and with no `/proc` in the sandbox, `/proc/self/fd` can't stand in for them, so that unit would also need the pinned files bound read-only (`BindReadOnlyPaths=` of `vm/`), or copies it hashes itself. That isn't set up yet, and it's a step for the co-signer's own machine; it takes away the user, not the machine.
 
 With Docker instead, set `runtime = "docker"`, drop `CONTAINER_HOST` and the podman unit from the service, and add `devvm-cosign` to the `docker` group. Membership of that group is as good as root on the machine, so podman is the better choice.
+
+### The egress firewall
+
+Every connection of the co-signer's, its podman containers' (through pasta) and its build VMs' (through passt) is made by the co-signer's user, so one nftables table that matches that user (`meta skuid`) covers all three. Put it in `/etc/nftables/devvm-cosign-egress.nft`, with your network's resolver, the one `[base.vm]`'s `dns` names, in place of `10.0.0.1`:
+
+```text
+table inet devvm_cosign_egress
+delete table inet devvm_cosign_egress
+
+table inet devvm_cosign_egress {
+  set local4 {
+    type ipv4_addr
+    flags interval
+    elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16,
+           172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15,
+           224.0.0.0/4, 240.0.0.0/4 }
+  }
+
+  chain output {
+    type filter hook output priority filter; policy accept;
+    meta skuid != "devvm-cosign" accept
+    ip daddr { 127.0.0.53, 127.0.0.54, 10.0.0.1 } meta l4proto { udp, tcp } th dport 53 accept
+    meta nfproto ipv6 counter reject
+    fib daddr type local counter drop
+    ip daddr @local4 counter drop
+    meta l4proto tcp tcp dport { 80, 443 } accept
+    counter drop
+  }
+}
+```
+
+The rules run in order, so the resolvers' accept comes before the drops: systemd-resolved's stub, `127.0.0.53`, which the co-signer and its containers ask, is on the loopback, and the VM's resolver is on the LAN. DNS goes only to those, so a build can't send its queries to a server of its own choosing. Then the table refuses all IPv6, so a client falls back to IPv4 at once, as GitHub's hosts have no IPv6 addresses anyway. Refusing it whole covers what a list of IPv6 ranges can miss: the LAN's own global prefix, which a router hands out and changes, and the prefixes that embed an IPv4 address, such as NAT64's (`64:ff9b::/96`), 6to4's (`2002::/16`) and IPv4-mapped addresses (`::ffff:0:0/96`). For IPv4, the table drops the host's own addresses on any interface (`fib daddr type local`) and the ranges in `local4`. What's left goes out only as TCP to port 80, for Ubuntu's archive, or 443, for everything else. Other users' traffic passes this table untouched, and so does a Docker container's, which root's daemon forwards, so with Docker this table covers only the co-signer and its VMs.
+
+The table persists through a unit of its own, which loads the file at boot before the network comes up. The file's first two lines make the table and then delete it, so loading it again replaces the rules rather than adding them twice. Fedora's `nftables.service` stays off, and firewalld leaves the table alone, as it changes only its own (`inet firewalld`). Write the unit as `/etc/systemd/system/devvm-cosign-egress.service`:
+
+```text
+[Unit]
+Description=devvm-cosign's egress firewall
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables/devvm-cosign-egress.nft
+ExecStop=/usr/sbin/nft delete table inet devvm_cosign_egress
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then turn it on and check it:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now devvm-cosign-egress.service
+sudo nft list table inet devvm_cosign_egress   # the rules as loaded, with each drop's counter
+```
+
+A firewall that isn't loaded, such as after an edit that broke the file, lets the co-signer out with no rules at all. To make the co-signer fail closed instead, give its units a drop-in that requires the firewall's, `/etc/systemd/system/devvm-cosign@.service.d/egress.conf` and the same as `/etc/systemd/system/devvm-cosign-podman.service.d/egress.conf`, then `sudo systemctl daemon-reload`:
+
+```text
+[Unit]
+Requires=devvm-cosign-egress.service
+After=devvm-cosign-egress.service
+```
 
 ### Making its keys
 
@@ -295,18 +369,18 @@ A lost machine, or a co-signer key you no longer trust, needs new keys instead: 
 
 `internal/cosign`'s tests run the co-signer against a fake GitHub in memory (`fakegithub_test.go`), which checks each call's token and the app's JWT, serves workflow runs and their artifacts, makes drafts, serves downloads from a storage server of its own, and can fail a call, leave a half-finished upload, lose a publish's answer, or swap an asset. The rebuild is a stub in most tests, and `build_test.go` runs `ReleaseBuild` with real git repositories and a stub `release.sh`. The cases include a rebuild that doesn't match and its retry, a build that keeps failing, an older release made the latest, a formula of the build's own, a bad CI signature, an artifact with a file too many or too few, a zip with a link, a folder or a size that lies, a tag signed by an unpinned key, an older version replayed, a file swapped before or as it's published, a release someone else published, a failure mid-upload and its retry, the release list past ten pages, a base on an old snapshot, and a state that would go backwards, and the parsers of outside input have fuzz tests. For bases, `base_test.go` and `basewait_test.go` cover a base built, re-signed and published as the base repository's latest; a checked root relabelled under another key, architecture, role, release or kernel; a build whose identity differs; a new build at an older snapshot or one over two days old; a run with no artifact passed over; a serial after its run; a file missing from its earlier release; a withdrawal asked for and one not; a re-sign of the newest base published while a newer one was never published, and GitHub failing to say whether it was; pruning, an immutable release, and the passed-over draft deleted; a folder of mode 000 left in `vm-work/`; the base repository's alerts; a release held for its base, then published by its keys, by release-now, by hand, or after 24 hours with an alert, and its keys failing to be worked out; and a release published by a releases-only run while a base builds. `vmbuild_test.go` runs `BaseBuild` with real git repositories, a stub `release.sh` and the test binary standing in for QEMU, passt's socket and the VM, and `vm_test.go` checks QEMU's command line and its sandbox's, which it also runs with the real `bwrap` where there is one, what comes back from the VM, and the time limits of the commands a base's build runs outside it.
 
-`TestSandbox` runs the real `bwrap` outside the unit's hardening, where a sandbox can work that the unit then stops, as `--disable-userns` did under `ProtectKernelTunables=`. So on the co-signer's machine, before its first base's build, and again after an upgrade of bubblewrap, the kernel or systemd, run it under the unit's settings as the co-signer's user, from a test binary built from the checkout and put where the unit can read it, outside `/tmp` and the home folders it hides, then delete the binary:
+`TestSandbox` runs the real `bwrap` outside the unit's hardening, where a sandbox can work that the unit then stops, as `--disable-userns` did under `ProtectKernelTunables=`. So on the co-signer's machine, before its first base's build, and again after an upgrade of bubblewrap, the kernel or systemd, run it under the unit's settings as the co-signer's user, from a test binary built from the checkout and put where the unit can run it, outside `/tmp` and the home folders it hides, then delete the binary. That's `/usr/local/bin`, because SELinux on Fedora doesn't let systemd run a file labelled as `/var/lib`'s data, so one there fails with `status=203/EXEC`, and `install` gives a file in `/usr/local/bin` a program's label:
 
 ```sh
 CGO_ENABLED=0 mise exec -- go test -c -o /tmp/cosign.test ./internal/cosign
-sudo install -m 0755 /tmp/cosign.test /var/lib/devvm-cosign/sandbox.test
+sudo install -m 0755 /tmp/cosign.test /usr/local/bin/devvm-cosign-sandbox.test
 sudo systemd-run --wait --pipe -p User=devvm-cosign -p SupplementaryGroups=kvm \
   -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes -p PrivatePIDs=yes \
   -p ProtectKernelTunables=yes -p ProtectKernelModules=yes -p ProtectKernelLogs=yes -p ProtectControlGroups=yes \
   -p ProtectClock=yes -p ProtectHostname=yes -p RestrictSUIDSGID=yes -p RestrictRealtime=yes -p LockPersonality=yes \
   -p CapabilityBoundingSet= -p SystemCallArchitectures=native -p PrivateDevices=no -p DevicePolicy=closed \
-  -p 'DeviceAllow=/dev/kvm rw' -p MemoryMax=90% -p MemorySwapMax=0 /var/lib/devvm-cosign/sandbox.test -test.run '^TestSandbox$' -test.v
-sudo rm /var/lib/devvm-cosign/sandbox.test /tmp/cosign.test
+  -p 'DeviceAllow=/dev/kvm rw' -p MemoryMax=90% -p MemorySwapMax=0 /usr/local/bin/devvm-cosign-sandbox.test -test.run '^TestSandbox$' -test.v
+sudo rm /usr/local/bin/devvm-cosign-sandbox.test /tmp/cosign.test
 ```
 
-Check that it says `--- PASS: TestSandbox`, since where there's no `bwrap` or `/dev/kvm` it skips and still exits 0. On Fedora, as a user unit with these settings but for the user, its group and `ProtectHome=`, it passes, and it fails with `--disable-userns` given back, which outside a unit it doesn't. A user unit most likely doesn't enforce the device policy, though, and adds a user namespace of its own, so only this system unit's run is the real check. On Ubuntu, it also shows whether AppArmor's limit on unprivileged user namespaces stops bwrap.
+Check that it says `--- PASS: TestSandbox`, since where there's no `bwrap` or `/dev/kvm` it skips and still exits 0. On Fedora, as a user unit with these settings but for the user, its group and `ProtectHome=`, it passes, and it fails with `--disable-userns` given back, which outside a unit it doesn't. A user unit most likely doesn't enforce the device policy, though, and adds a user namespace of its own (`PrivateUsers=`), so only this system unit's run is the real check, and on Fedora 45 it passes there too. On Ubuntu, it also shows whether AppArmor's limit on unprivileged user namespaces stops bwrap.

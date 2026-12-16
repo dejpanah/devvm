@@ -2,6 +2,7 @@ package cosign
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -45,5 +46,41 @@ func TestPodmanUnitStartsClean(t *testing.T) {
 	want := "/usr/bin/find /dev/shm -maxdepth 1 -user devvm-cosign -name libpod* -delete"
 	if len(pre) == 0 || pre[0] != want {
 		t.Errorf("the podman unit's first ExecStartPre is %q, want %q", pre, want)
+	}
+}
+
+// The podman service puts each container's cgroup below its own, which
+// systemd delegates to the co-signer's user: crun's default, beside it in
+// system.slice, fails every container with release.sh's limits. Its
+// config is the one install.sh installs, root's and no one else's to
+// write, outside the build folder, the only one the service may write.
+func TestPodmanUnitSplitsCgroups(t *testing.T) {
+	const conf = "/usr/local/share/devvm-cosign/containers.conf"
+	for file, want := range map[string]string{
+		"devvm-cosign-podman.service": "\nEnvironment=CONTAINERS_CONF_OVERRIDE=" + conf + "\n",
+		"install.sh": "\ninstall -d -m 0755 -o root -g root /usr/local/share/devvm-cosign\n" +
+			`install -m 0644 -o root -g root "$here/containers.conf" ` + conf + "\n",
+		"containers.conf": "\n[containers]\ncgroups = \"split\"\n",
+	} {
+		data, err := os.ReadFile("../../packaging/cosign/" + file) //nolint:gosec // the repo's own files
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), want) {
+			t.Errorf("%s has no %q", file, want)
+		}
+	}
+	unit, err := os.ReadFile("../../packaging/cosign/devvm-cosign-podman.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rw []string
+	for line := range strings.SplitSeq(string(unit), "\n") {
+		if paths, ok := strings.CutPrefix(line, "ReadWritePaths="); ok {
+			rw = append(rw, paths)
+		}
+	}
+	if want := []string{"/var/lib/devvm-cosign-build"}; !slices.Equal(rw, want) {
+		t.Errorf("the podman unit's ReadWritePaths are %q, want %q", rw, want)
 	}
 }
