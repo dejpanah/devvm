@@ -368,6 +368,9 @@ The parsers of what a VM can write, its output and its files, and of what comes 
 | `FuzzParsePublicKey` | `internal/minisign` | A minisign public key is read only from one base64 line, alone or after its untrusted comment, as exactly its key ID and its Ed25519 key. |
 | `FuzzCheck` | `internal/minisign` | A signature checks out only for the data its key's holder signed, and only with the trusted comment that was signed, exactly. |
 | `FuzzKeysCheck` | `internal/minisign` | A manifest checks out only as the one signed, for the subject signed, and when at least two roles' files are each a signature of it by that role's own key. |
+| `FuzzKeysVerify` | `internal/minisign` | Whatever each role's signature file and the manifest, `Verify` returns a subject only for the manifest that was signed, and only when at least two roles' own keys signed it with that subject. |
+| `FuzzParseSecretKey` | `internal/minisign` | No input panics, and a secret key that parses signs what its public half then checks out. |
+| `FuzzContentRange` | `internal/fetch` | A `Content-Range` is read only as RFC 9110 writes one, `bytes START-END/LENGTH` or with `*` for its length, in plain digits without leading zeros, with START no more than END and END before LENGTH, and it reads as exactly those numbers. |
 | `FuzzSumOf` | `internal/upgrade` | A file's hash in `SHA256SUMS` is the first field of the first line that is exactly a 64-character hash and the file's name, and such a line is always found. |
 | `FuzzEntryName` | `internal/upgrade` | An archive's entry is taken only as the release's folder or as a regular file right in it, which lands in the folder `unpack` makes and nowhere else. |
 | `FuzzUnpack` | `internal/upgrade` | `unpack` writes only regular files right in the folder it makes, `devvm` among them, each as the archive has it, `devvm` executable and the rest not, at most `unpackCap` in all and nothing outside the folder. An archive it refuses leaves no folder. |
@@ -388,6 +391,9 @@ The parsers of what a VM can write, its output and its files, and of what comes 
 | `FuzzNixPath` | `internal/proxy` | What `nixPath` takes is one of the cache's exact forms and names a file inside its folder. |
 | `FuzzParse` | `internal/devcontainer` | A `devcontainer.json` refuses `${localEnv:…}` and `${env:…}`. The check reads each variable as devvm does, from `${` to the first `}` after it, so a nested one such as `${${localEnv:HOME}}` is left as text. Its environment variables are names and shell words the environment file holds as they are, and nothing it keeps has a NUL. |
 | `FuzzParseBaseIndex` | `internal/baseindex` | A published base's index that `Parse` takes reads back as the same index, its subject names its own format, serial and expiry, it lists at most `MaxFiles` files, each named for its role, its root's key and its architecture, and every root's kernel is in it. |
+| `FuzzParseSums` | `internal/cosign` | No input panics, and every file that a release's `SHA256SUMS` lists, as the co-signer reads it, is a plain name with no `/` and has a SHA-256. |
+| `FuzzParseIndex` | `internal/cosign` | No input panics, and a base's index that the co-signer takes has a serial other than 0, a subject naming its own serial and expiry, and a manifest of every file it lists, each a name a manifest may list, with a SHA-256. |
+| `FuzzVerifyTag` | `internal/cosign` | No tag object panics, and none checks out unless the pinned key signed its payload, and then for the commit that was signed. |
 | `FuzzParseRef` | `internal/from` | Any image reference parses into a tag without `/` or `:`, and a valid one parses the same once written out in full. |
 | `FuzzRestrictNetdev` | `internal/backend/lima` | `RestrictNetdev` refuses, or returns at most one network, restricted, with nothing else changed. |
 | `FuzzQuote` | `internal/shell` | A string that `Quote` quotes reaches a shell as itself. |
