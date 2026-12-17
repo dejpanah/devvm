@@ -81,7 +81,7 @@ echo 'base-download = false' >> ~/.config/devvm/config.toml   # build base on th
 
 ### Checking a published base yourself
 
-Every week, devvm's maintainers build the newest published base with devvm itself, on an arm64 Mac and an x86_64 Linux machine, and check that every file is the published one. To check it on your own machine, let devvm download base into a folder of its own in `/var/tmp`, which is on disk where `/tmp` may be in memory, from a subshell that leaves your own folders, Lima home and shell as they are, then build it here at the same snapshot and compare the root's and the template's SHA-256s (`sha256sum` in place of `shasum -a 256` on Linux):
+To check a published base on your own machine, let devvm download base into a folder of its own in `/var/tmp`, which is on disk where `/tmp` may be in memory, from a subshell that leaves your own folders, Lima home and shell as they are, then build it here at the same snapshot and compare the root's and the template's SHA-256s (`sha256sum` in place of `shasum -a 256` on Linux):
 
 ```sh
 check=$(mktemp -d /var/tmp/check.XXXXXX)                 # short, as Lima's sockets need, and on disk
