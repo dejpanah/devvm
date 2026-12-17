@@ -48,12 +48,16 @@ func (s BaseSigners) Sign(index []byte, subject string, roles ...minisign.Role) 
 
 // A BaseServer serves published bases over TLS as GitHub serves
 // devvmhq/base's releases: releases/latest redirects to the newest
-// release's page, and each release's files are at
-// releases/download/<tag>/<name>. Every request is counted.
+// release's page, or with none to the releases page, and each release's
+// files are at releases/download/<tag>/<name>. Every request is counted.
 type BaseServer struct {
 	*httptest.Server
-	mu       sync.Mutex
-	latest   string
+	mu     sync.Mutex
+	latest string
+	// none is where releases/latest goes with nothing published:
+	// GitHub's releases page unless a test sets another (NoneAt), and ""
+	// for a 404.
+	none     string
 	releases map[string]map[string][]byte
 	requests int
 	// fail is what a file's next requests get in place of it, by name;
@@ -82,7 +86,15 @@ func NewBaseServer(t testing.TB) *BaseServer {
 // NewBaseHandler is a server's handler alone, with no listener, for a
 // test that serves it on a network of its own.
 func NewBaseHandler() *BaseServer {
-	return &BaseServer{releases: map[string]map[string][]byte{}, fail: map[string][]Failure{}, ranges: map[string][]string{}}
+	return &BaseServer{none: "/releases", releases: map[string]map[string][]byte{}, fail: map[string][]Failure{}, ranges: map[string][]string{}}
+}
+
+// NoneAt has releases/latest go to loc while nothing is published, in
+// place of GitHub's releases page: a 404 for "".
+func (s *BaseServer) NoneAt(loc string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.none = loc
 }
 
 // Fail has a file's next requests, one each, get fs in place of it.
@@ -127,10 +139,21 @@ func (s *BaseServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.requests++
 	p := r.URL.Path
 	switch {
-	case p == "/releases/latest" && s.latest != "":
+	case p == "/releases/latest":
+		to := s.none
+		if s.latest != "" {
+			to = "/releases/tag/" + s.latest
+		}
 		s.mu.Unlock()
-		http.Redirect(w, r, "/releases/tag/"+s.latest, http.StatusFound)
-	case strings.HasPrefix(p, "/releases/tag/") && s.releases[strings.TrimPrefix(p, "/releases/tag/")] != nil:
+		if to == "" {
+			http.NotFound(w, r)
+			return
+		}
+		http.Redirect(w, r, to, http.StatusFound)
+	case strings.HasPrefix(p, "/releases/tag/") && s.releases[strings.TrimPrefix(p, "/releases/tag/")] != nil,
+		strings.HasSuffix(p, "/releases"), strings.HasSuffix(p, "/releases/"):
+		// A release's page, or a releases page: the server's own, or
+		// another that NoneAt names.
 		s.mu.Unlock()
 		w.WriteHeader(http.StatusOK)
 	case strings.HasPrefix(p, "/releases/download/"):

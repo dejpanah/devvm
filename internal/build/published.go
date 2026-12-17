@@ -134,7 +134,10 @@ func (b PublishedBases) Index(ctx context.Context) (Published, error) {
 }
 
 // ErrUnpublished is a BaseURL with no release at all, so no base is
-// published there yet.
+// published there yet: its releases/latest goes to that repository's own
+// releases page, as GitHub's does for a repository with none. Any other
+// answer, a 404, another page, another repository's or another host's
+// included, is a failure.
 var ErrUnpublished = errors.New("no base is published")
 
 // Fetched is the newest published base's index as fetched: its release's
@@ -217,7 +220,9 @@ func (b PublishedBases) now() time.Time {
 
 // fetch finds the newest base's tag and fetches its index and each
 // role's signature: a signature that isn't there (404) is none, which
-// Verify counts out.
+// Verify counts out. A releases/latest that goes to the repository's own
+// releases page is no base published (ErrUnpublished); one that fails,
+// 404 included, is fetchFailed's.
 func (b PublishedBases) fetch(ctx context.Context) (string, []byte, map[minisign.Role][]byte, error) {
 	c, err := b.client(publishedTimeout)
 	if err != nil {
@@ -226,10 +231,10 @@ func (b PublishedBases) fetch(ctx context.Context) (string, []byte, map[minisign
 	url := strings.TrimSuffix(b.BaseURL, "/")
 	end, err := fetch.Resolve(ctx, c, url+"/releases/latest")
 	switch {
-	case fetch.Gone(err):
-		return "", nil, nil, pubNone(fmt.Errorf("%w at %s: %w", ErrUnpublished, url, err))
 	case err != nil:
-		return "", nil, nil, pubUnreachable(err)
+		return "", nil, nil, fetchFailed(err)
+	case end == url+"/releases":
+		return "", nil, nil, pubNone(fmt.Errorf("%w at %s: its releases/latest goes to its releases page", ErrUnpublished, url))
 	}
 	_, tag, _ := strings.Cut(end, "/releases/tag/")
 	if _, ok := baseindex.ParseTag(tag); !ok {
@@ -254,9 +259,9 @@ func (b PublishedBases) fetch(ctx context.Context) (string, []byte, map[minisign
 	return tag, data, sigs, nil
 }
 
-// fetchFailed is a failed fetch of a file a release must hold: refused
-// when it's gone or over its bound, as the release is broken, and
-// unreachable otherwise.
+// fetchFailed is a failed fetch of releases/latest or of a file a
+// release must hold: refused when it's gone or over its bound, as the
+// repository or the release is broken, and unreachable otherwise.
 func fetchFailed(err error) error {
 	if fetch.Gone(err) || errors.Is(err, fetch.ErrTooLarge) {
 		return pubRefused(err)

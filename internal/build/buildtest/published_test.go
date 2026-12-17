@@ -100,7 +100,9 @@ func TestBaseServerFails(t *testing.T) {
 }
 
 // The server answers as GitHub's releases do: releases/latest goes to the
-// newest release's page, a release's files are at releases/download, and
+// newest release's page, or with none to the releases page, as
+// `curl -I https://github.com/devvmhq/base/releases/latest` showed before
+// the first base, a release's files are at releases/download, and
 // anything else is a 404; CA is the certificate it serves, and each
 // request is counted. The signers' signatures check out as the base
 // keys' do, two of three with the subject they were given.
@@ -110,7 +112,6 @@ func TestBaseServer(t *testing.T) {
 	index := []byte(`{"format":1}`)
 	files := keys.Sign(index, "1 20261209031700 2027-01-08", minisign.CI, minisign.Cosign)
 	files[baseindex.Name] = index
-	s.Publish("base-20261209031700", files)
 
 	block, _ := pem.Decode(s.CA())
 	if block == nil {
@@ -136,6 +137,20 @@ func TestBaseServer(t *testing.T) {
 		body, _ = io.ReadAll(resp.Body)
 		return resp.StatusCode, resp.Request.URL.Path, body
 	}
+	// Nothing published: GitHub's releases/latest goes to the releases
+	// page, or where NoneAt says, a 404 for none.
+	if code, end, _ := get("/releases/latest"); code != http.StatusOK || end != "/releases" {
+		t.Errorf("latest, with none: %d at %s", code, end)
+	}
+	s.NoneAt("/elsewhere/releases")
+	if code, end, _ := get("/releases/latest"); code != http.StatusOK || end != "/elsewhere/releases" {
+		t.Errorf("latest, with none elsewhere: %d at %s", code, end)
+	}
+	s.NoneAt("")
+	if code, _, _ := get("/releases/latest"); code != http.StatusNotFound {
+		t.Errorf("latest, with none a 404: %d", code)
+	}
+	s.Publish("base-20261209031700", files)
 	if code, end, _ := get("/releases/latest"); code != http.StatusOK || end != "/releases/tag/base-20261209031700" {
 		t.Errorf("latest: %d at %s", code, end)
 	}
@@ -147,8 +162,8 @@ func TestBaseServer(t *testing.T) {
 			t.Errorf("%s: %d", path, code)
 		}
 	}
-	if s.Requests() != 7 {
-		t.Errorf("%d requests, want 7", s.Requests())
+	if s.Requests() != 12 {
+		t.Errorf("%d requests, want 12", s.Requests())
 	}
 	ks, err := minisign.NewKeys(minisign.Base, keys.Public())
 	if err != nil {

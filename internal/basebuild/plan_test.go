@@ -13,8 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/devvmhq/devvm/assets"
 	"github.com/devvmhq/devvm/internal/baseindex"
 	"github.com/devvmhq/devvm/internal/build"
+	"github.com/devvmhq/devvm/internal/build/buildtest"
+	"github.com/devvmhq/devvm/internal/msg"
+	"github.com/devvmhq/devvm/internal/paths"
 	"github.com/devvmhq/devvm/internal/state"
 )
 
@@ -481,5 +485,44 @@ func TestPlanOthers(t *testing.T) {
 	o = planOpts(t, file, t.TempDir(), pub, nil)
 	if err := o.plan(t.Context(), &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "there already") {
 		t.Errorf("an --out that's there: %v", err)
+	}
+}
+
+// The first base: with the published base read as GitHub answers for a
+// repository with no release at all, its releases/latest going to its
+// releases page, the plan builds, with no published index; any other
+// answer there, such as a 404, fails it.
+func TestPlanFirstBase(t *testing.T) {
+	const snap = "20261210T230000Z"
+	file := writeRecipes(t, []string{"v0.2.1"}, map[string]string{snap + " arm64": "aaaaaaaaaaa1", snap + " amd64": "aaaaaaaaaaa2"})
+	srv := buildtest.NewBaseServer(t)
+	dirs := paths.Dirs{Data: filepath.Join(t.TempDir(), "data"), Config: filepath.Join(t.TempDir(), "config")}
+	if err := os.MkdirAll(dirs.TrustedCAs(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dirs.TrustedCAs(), "server.pem"), srv.CA(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := &build.Env{Dirs: dirs, Assets: assets.FS, Reporter: &msg.Fake{}, BaseURL: srv.URL, BaseKeys: buildtest.NewBaseSigners().Public()}
+	plan := func() (planFile, string, error) {
+		out := filepath.Join(t.TempDir(), "plan")
+		o := planOpts(t, file, out, nil, nil)
+		o.latest = build.PublishedBases{Env: env}.Latest
+		var stdout bytes.Buffer
+		if err := o.plan(t.Context(), &stdout); err != nil {
+			return planFile{}, "", err
+		}
+		if _, err := os.Stat(filepath.Join(out, "published", baseindex.Name)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("a published index with none published: %v", err)
+		}
+		return readPlan(t, out), stdout.String(), nil
+	}
+	p, stdout, err := plan()
+	if err != nil || p.Decision != decideBuild || p.Snapshot != snap || p.Published != "" || len(p.Recipes) != 1 || !strings.Contains(stdout, "matrix=") {
+		t.Errorf("none published: %+v, %v\n%s", p, err, stdout)
+	}
+	srv.NoneAt("")
+	if _, _, err := plan(); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Errorf("a 404: %v", err)
 	}
 }

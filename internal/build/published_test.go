@@ -442,6 +442,36 @@ func TestLatestPublished(t *testing.T) {
 	}
 }
 
+// Only GitHub's answer for a repository with no release at all, its
+// releases/latest going to that repository's own releases page, is no
+// base published: a 404, a releases page of another repository's or of
+// another host, or a page that isn't a release's, is refused, as is
+// the base's own releases page with a slash or a query after it.
+func TestLatestNoneIsStrict(t *testing.T) {
+	other := buildtest.NewBaseServer(t) // the same certificate, another host
+	for _, c := range []struct {
+		name, at string
+		want     PublishedReason
+	}{
+		{"GitHub's releases page", "/releases", PublishedNone},
+		{"a 404", "", PublishedRefused},
+		{"its releases page with a slash", "/releases/", PublishedRefused},
+		{"its releases page with a query", "/releases?x=1", PublishedRefused},
+		{"another repository's releases page", "/elsewhere/releases", PublishedRefused},
+		{"another host's releases page", other.URL + "/releases", PublishedRefused},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newPubSetup(t)
+			s.srv.NoneAt(c.at)
+			_, err := PublishedBases{s.env}.Latest(t.Context())
+			pe, ok := errors.AsType[*PublishedError](err)
+			if !ok || pe.Reason != c.want || errors.Is(err, ErrUnpublished) != (c.want == PublishedNone) {
+				t.Errorf("Latest: %v, want reason %d", err, c.want)
+			}
+		})
+	}
+}
+
 // CheckPublished checks an index Latest fetched, again, offline: two of
 // three base keys over its bytes and a tag that's its serial's; one
 // signature, other bytes, another tag and no keys are refused.

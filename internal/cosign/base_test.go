@@ -793,6 +793,38 @@ func TestBaseWithdraw(t *testing.T) {
 	}
 }
 
+// The first base: init with a base repository that has no release at
+// all, where GitHub's latest release is a 404, records no base and no
+// latest; a run with nothing handed over raises nothing; and CI's first
+// base is built, signed and published as the latest, which later runs
+// take as the co-signer's own.
+func TestFirstBase(t *testing.T) {
+	b := newBaseSetup(t, 0)
+	if err := os.Remove(b.c.State.Path); err != nil {
+		t.Fatal(err)
+	}
+	b.gh.addRelease("v0.2.1", false, nil)
+	if err := b.c.Init(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if st := b.state(t); st.Base.Last != 0 || st.Base.Watermark != 0 || st.Base.InitLatest != 0 {
+		t.Fatalf("init: %+v", st.Base)
+	}
+	b.run(t)
+	if st := b.state(t); len(st.Base.Alerts) != 0 || len(st.Others) != 0 {
+		t.Errorf("nothing published, nothing handed over: %+v, %+v", st.Base.Alerts, st.Others)
+	}
+	b.draft(t, 41, baseFiles("image 1", "kernel 1"))
+	b.run(t)
+	if !b.published(t, 41) || b.builder.builds != 1 {
+		t.Fatalf("the first base: %d builds\n%s", b.builder.builds, b.log)
+	}
+	b.run(t)
+	if st := b.state(t); st.Base.Last != b.serial(41) || !st.Base.Published[b.key(41)] || len(st.Base.Alerts) != 0 || len(st.Others) != 0 {
+		t.Errorf("after the first base: %+v, %+v", st.Base, st.Others)
+	}
+}
+
 // A base someone else published in the base repository is an alert, as
 // is its latest release when it isn't the newest base the co-signer
 // published, and a newest base more than 5 days old; a base the

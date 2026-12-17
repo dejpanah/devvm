@@ -699,12 +699,13 @@ type slimKept struct{}
 // disk header in its root, and -alter uuid gives its root another key's
 // UUID, both after two keys sign them; -cut serves the first half of the
 // root's file to the first request for it, then a 403 to the next; -full
-// publishes the bundle's full set of modules too.
+// publishes the bundle's full set of modules too; -none publishes
+// nothing, as devvmhq/base before its first base.
 func baseServer(ts *testscript.TestScript, neg bool, args []string) {
-	usage := "usage: base_server [-sigs ROLE] [-alter qcow2|uuid] [-cut] [-full]"
+	usage := "usage: base_server [-sigs ROLE] [-alter qcow2|uuid] [-cut] [-full] [-none]"
 	roles := []minisign.Role{minisign.CI, minisign.Cosign}
 	var alter func(string, map[string][]byte)
-	cut, full := false, false
+	cut, full, none := false, false, false
 	for ; len(args) > 0; args = args[1:] {
 		switch {
 		case args[0] == "-sigs" && len(args) > 1:
@@ -715,6 +716,8 @@ func baseServer(ts *testscript.TestScript, neg bool, args []string) {
 			cut = true
 		case args[0] == "-full":
 			full = true
+		case args[0] == "-none":
+			none = true
 		default:
 			ts.Fatalf("%s", usage)
 		}
@@ -741,7 +744,9 @@ func baseServer(ts *testscript.TestScript, neg bool, args []string) {
 	srv.Server = httptest.NewTLSServer(srv)
 	ts.Defer(srv.Close)
 	keys := buildtest.NewBaseSigners()
-	srv.Publish(baseindex.Tag(serial), keys.Release(pub.Index(serial, now.AddDate(0, 0, 30).Format(time.DateOnly), p), []buildtest.Publication{p}, roles...))
+	if !none {
+		srv.Publish(baseindex.Tag(serial), keys.Release(pub.Index(serial, now.AddDate(0, 0, 30).Format(time.DateOnly), p), []buildtest.Publication{p}, roles...))
+	}
 	if cut {
 		srv.Fail(p.Root.Files[0].Name, buildtest.Failure{Cut: p.Root.Files[0].Size / 2}, buildtest.Failure{Status: http.StatusForbidden})
 	}
