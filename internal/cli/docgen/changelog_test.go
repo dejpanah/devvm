@@ -15,11 +15,12 @@ const changelogFile = "../../../CHANGELOG.md"
 // entries above historyFrom are sorted by who notices each change, and it
 // and the ones below it are frozen history. A release's entry replaces its
 // prereleases' entries, so the newest shaped entry may be gone while the
-// history stays. Highlights holds three to five lines, and every line but
-// a step in What to do keeps its prose, its links and a credit left out, to
+// history stays, as 0.2.1's entry replaced the release candidates' above
+// 0.1.0. Highlights holds three to five lines, and every line but a step
+// in What to do keeps its prose, its links and a credit left out, to
 // lineWords words.
 const (
-	historyFrom   = "0.1.1-rc.3"
+	historyFrom   = "0.1.0"
 	highlightsMin = 3
 	highlightsMax = 5
 	lineWords     = 35
