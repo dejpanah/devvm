@@ -4,7 +4,7 @@ What's changed on `main` since the latest release is in [Unreleased](#unreleased
 
 ## 0.2.1
 
-Released 2026-12-16.
+Released 2026-12-17.
 
 0.2.1 is the first release since 0.1.0. It takes the place of 0.1.1 and 0.2.0, which were never released, so it holds everything their release candidates brought, and this entry lists every change since 0.1.0. Install it with `brew upgrade devvm`, or with `brew trust --formula devvmhq/tap/devvm` and then `brew install devvmhq/tap/devvm`, or with `devvm upgrade` or the install script. If you installed a release candidate with Homebrew, run `brew upgrade devvm-rc` instead, because Homebrew's formula for prereleases also moves to 0.2.1. These notes cover an upgrade from 0.1.0 and from 0.2.0-rc.1, and a step that only an upgrade from 0.1.0 needs says so. Coming from one of 0.1.1's release candidates, take the steps for 0.1.0 too, except any you already took.
 
@@ -240,8 +240,7 @@ Each change links its section on [the 0.2.1 page](https://devvm.dev/docs/release
 - devvm's Go is 1.27.5, mise 2026.12.10, rustup 1.29.3, tealdeer 1.9.1, Cursor's CLI 2026.11.17-f532c45, the docker layer's Docker 29.10.2, containerd 2.4.3, compose 5.8.1, buildx 0.39.1 and model plugin 1.2.10, and the nix layer's Nix 2.36.1 ([details](https://devvm.dev/docs/releases/0.2.1/#pins), [details](https://devvm.dev/docs/releases/0.2.1/#pins-since-020-rc1), [c9005ae](https://github.com/devvmhq/devvm/commit/c9005ae4be13f6ebe337111bdba980c3f595c7fe), [01e837a](https://github.com/devvmhq/devvm/commit/01e837a164a2d751339e07197fe264b3e3804959)).
 - A release now builds to the same bytes on any machine, in one pinned container, so two builders can check each other's archives ([details](https://devvm.dev/docs/releases/0.2.1/#reproducible-release-builds)).
 - devvm upgrade and the install script now also accept a release that two of three new release keys signed, and the install script refuses a release's files signed for another version ([details](https://devvm.dev/docs/releases/0.2.1/#releases-signed-by-two-of-three-keys)).
-- A co-signer, a machine of the maintainer's, can now rebuild each release CI hands over and sign and publish it only when both builds match ([details](https://devvm.dev/docs/releases/0.2.1/#a-co-signer-for-releases)).
-- Releases can now be built and signed by GitHub's CI and published by the co-signer, each with both signatures, a GitHub attestation and the old key's signature, which devvm 0.1 and 0.2 check ([details](https://devvm.dev/docs/releases/0.2.1/#releases-through-ci-and-the-co-signer)).
+- GitHub's CI builds, signs and attests each release, and the co-signer, the maintainer's machine, rebuilds it and signs and publishes it only when both builds match, with the old key's signature for older devvms ([details](https://devvm.dev/docs/releases/0.2.1/#a-co-signer-for-releases), [details](https://devvm.dev/docs/releases/0.2.1/#releases-through-ci-and-the-co-signer)).
 
 </details>
 
